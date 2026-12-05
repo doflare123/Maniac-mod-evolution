@@ -17,6 +17,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import org.example.maniacrevolution.character.UniqueManiacSelection;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.downed.DownedCapability;
 import org.example.maniacrevolution.downed.DownedState;
@@ -29,6 +30,63 @@ import java.util.UUID;
 @GameTestHolder("maniacrev")
 @PrefixGameTestTemplate(false)
 public final class Scp173GameTests {
+    @GameTest(template = "scp173_empty", batch = "scp173", timeoutTicks = 40)
+    public static void mineAttackRespectsGazeAndMeleeCooldown(GameTestHelper h) {
+        var scoreboard = h.getLevel().getScoreboard();
+        var objective = scoreboard.getObjective("phaseGame");
+        if (objective == null) objective = scoreboard.addObjective("phaseGame", ObjectiveCriteria.DUMMY,
+                Component.literal("phase"), ObjectiveCriteria.RenderType.INTEGER);
+        var phase = scoreboard.getOrCreatePlayerScore("game", objective);
+        int previous = phase.getScore();
+        phase.setScore(1);
+        var statue = player(h, "scp_mine", "maniac", 2, 2, 8);
+        var observer = player(h, "scp_mine_eye", "survivors", 2, 2, 2);
+        PlayerDataManager.get(statue).setManiacClassId(13);
+        try {
+            observer.setYRot(0);
+            h.assertTrue(Scp173Manager.held(statue), "observer holds the statue");
+            h.assertTrue(!Scp173GameplayManager.tryMineAttack(statue), "gaze blocks a strike against a mine");
+            observer.setYRot(180);
+            h.assertTrue(Scp173GameplayManager.tryMineAttack(statue), "released statue can strike a mine");
+            h.assertTrue(!Scp173GameplayManager.tryMineAttack(statue), "mine strike starts the normal melee cooldown");
+            h.succeed();
+        } finally {
+            Scp173GameplayManager.update(java.util.List.of());
+            phase.setScore(previous);
+            for (var p : new FakePlayer[]{statue, observer}) {
+                p.discard();
+                scoreboard.removePlayerFromTeam(p.getScoreboardName());
+            }
+        }
+    }
+
+    @GameTest(template = "scp173_empty", batch = "scp173", timeoutTicks = 40)
+    public static void onlyParticipatingManiacsReserveTheirClass(GameTestHelper h) {
+        var first = player(h, "scp_unique_one", "maniac", 2, 2, 8);
+        var second = player(h, "scp_unique_two", "maniac", 2, 2, 2);
+        var survivor = player(h, "scp_unique_survivor", "survivors", 3, 2, 2);
+        var players = java.util.List.<net.minecraft.server.level.ServerPlayer>of(first, second, survivor);
+        var scoreboard = h.getLevel().getScoreboard();
+        try {
+            PlayerDataManager.get(first).setManiacClassId(13);
+            PlayerDataManager.get(second).setManiacClassId(13);
+            PlayerDataManager.get(survivor).setManiacClassId(13);
+            h.assertTrue(UniqueManiacSelection.occupiedBy(second, 13, players) == first,
+                    "the class is reserved by the other participating maniac");
+            h.assertTrue(!UniqueManiacSelection.duplicates(players).isEmpty(), "duplicate maniacs block match start");
+            PlayerDataManager.get(first).setManiacClassId(9);
+            h.assertTrue(UniqueManiacSelection.occupiedBy(second, 13, players) == null,
+                    "the requester and survivor preferences do not reserve the class");
+            h.assertTrue(UniqueManiacSelection.duplicates(players).isEmpty(), "different maniacs can start the match");
+            h.succeed();
+        } finally {
+            for (var p : players) {
+                p.discard();
+                scoreboard.removePlayerFromTeam(p.getScoreboardName());
+            }
+        }
+    }
+
     @GameTest(template = "scp173_empty", batch = "scp173", timeoutTicks = 40)
     public static void tensionAndMomentum(GameTestHelper h) {
         var scoreboard = h.getLevel().getScoreboard();
