@@ -18,11 +18,13 @@ import net.minecraft.world.phys.Vec3;
 import org.example.maniacrevolution.ModItems;
 import org.example.maniacrevolution.data.PlayerData;
 import org.example.maniacrevolution.data.PlayerDataManager;
+import org.example.maniacrevolution.game.GameManager;
 import org.example.maniacrevolution.maze.MazeGenerator;
 import org.example.maniacrevolution.maze.MazeManager;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.NightmareScreamerPacket;
 import org.example.maniacrevolution.network.packets.SyncNightmarePacket;
+import org.example.maniacrevolution.network.packets.KeeperVisionPacket;
 import org.example.maniacrevolution.perk.perks.survivor.RealityAnchorPerk;
 import org.example.maniacrevolution.util.ManiacDamageAttribution;
 
@@ -46,12 +48,14 @@ public final class NightmareManager {
     private final Map<UUID, NightmarePlayerState> states = new ConcurrentHashMap<>();
     private final Map<UUID, NightmareSyncState> lastSentStates = new HashMap<>();
     private final Map<UUID, Integer> lastSentTicks = new HashMap<>();
+    private final Map<UUID, UUID> feedingKeepers = new HashMap<>();
     private UUID sessionId = UUID.randomUUID();
     private int nextTrialIndex;
 
     private NightmareManager() {}
 
     public void tick(MinecraftServer server) {
+        feedingKeepers.clear();
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
         boolean keeperPresent = players.stream().anyMatch(this::isKeeper);
 
@@ -62,6 +66,7 @@ public final class NightmareManager {
 
         long tick = server.overworld().getGameTime();
         List<ServerPlayer> keepers = players.stream().filter(this::isKeeper).toList();
+        boolean showSanity = shouldShowSanity(server);
 
         for (ServerPlayer player : players) {
             NightmarePlayerState state = state(player);
@@ -77,7 +82,31 @@ public final class NightmareManager {
                 tickSanity(player, state, keepers, tick);
             }
 
-            sync(player, state, keeperPresent);
+            sync(player, state, showSanity);
+        }
+        if (server.getTickCount() % KeeperSoulState.REFRESH_TICKS == 0) syncKeeperVision(keepers, players);
+    }
+
+    private void syncKeeperVision(List<ServerPlayer> keepers, List<ServerPlayer> players) {
+        for (ServerPlayer keeper : keepers) {
+            var souls = new ArrayList<KeeperSoulState>();
+            if (keeper.isAlive() && !keeper.isCreative() && !keeper.isSpectator()) {
+                players.stream()
+                        .filter(target -> target != keeper && target.isAlive() && !target.isCreative() && !target.isSpectator())
+                        .filter(target -> target.getTeam() != null && "survivors".equals(target.getTeam().getName()))
+                        .filter(target -> target.level() == keeper.level()
+                                && keeper.distanceToSqr(target) <= NightmareConfig.GAZE_RANGE * NightmareConfig.GAZE_RANGE)
+                        .filter(target -> !target.isInvisibleTo(keeper) && keeper.hasLineOfSight(target))
+                        .filter(target -> states.containsKey(target.getUUID()) && !states.get(target.getUUID()).isInTrial())
+                        .sorted(Comparator.<ServerPlayer, Boolean>comparing(target ->
+                                        !keeper.getUUID().equals(feedingKeepers.get(target.getUUID())))
+                                .thenComparingDouble(keeper::distanceToSqr))
+                        .limit(KeeperSoulState.MAX_SOULS)
+                        .forEach(target -> souls.add(new KeeperSoulState(target.getUUID(),
+                                states.get(target.getUUID()).sanity / NightmareConfig.MAX_SANITY,
+                                keeper.getUUID().equals(feedingKeepers.get(target.getUUID())))));
+            }
+            ModNetworking.sendToPlayer(new KeeperVisionPacket(souls), keeper);
         }
     }
 
@@ -113,7 +142,7 @@ public final class NightmareManager {
         state.sanity = Math.max(0.0F, state.sanity -
                 NightmareConfig.MAX_SANITY * NightmareConfig.CONCENTRATED_NIGHTMARE_SANITY_PERCENT);
         ModNetworking.sendToPlayer(new NightmareScreamerPacket(NightmareConfig.CONCENTRATED_NIGHTMARE_SCREAMER_TICKS), target);
-        sync(target, state, true);
+        sync(target, state, shouldShowSanity(target.server));
         target.displayClientMessage(Component.literal("Кошмар ударил по рассудку"), true);
         return true;
     }
@@ -133,7 +162,7 @@ public final class NightmareManager {
             abortTrial(player, state);
             state.abductionCooldownUntil = player.level().getGameTime() + NightmareConfig.ABDUCTION_COOLDOWN_TICKS;
             state.sanityImmunityUntil = player.level().getGameTime() + NightmareConfig.SANITY_IMMUNITY_AFTER_TRIAL_TICKS;
-            sync(player, state, hasKeeper(player.server));
+            sync(player, state, shouldShowSanity(player.server));
         }
     }
 
@@ -155,7 +184,7 @@ public final class NightmareManager {
         state.mazeTrialsStarted = 0;
         restoreInventory(player, state);
         state.clearTrial();
-        sync(player, state, hasKeeper(player.server));
+        sync(player, state, shouldShowSanity(player.server));
     }
 
     public int clearAll(MinecraftServer server) {
@@ -190,6 +219,7 @@ public final class NightmareManager {
     }
 
     public void invalidateSync(ServerPlayer player) {
+        feedingKeepers.remove(player.getUUID());
         lastSentStates.remove(player.getUUID());
         lastSentTicks.remove(player.getUUID());
     }
@@ -204,6 +234,7 @@ public final class NightmareManager {
         states.clear();
         lastSentStates.clear();
         lastSentTicks.clear();
+        feedingKeepers.clear();
         nextTrialIndex = 0;
         sessionId = UUID.randomUUID();
         MazeManager.getInstance().clearAll();
@@ -273,6 +304,7 @@ public final class NightmareManager {
             state.lastGazeTick = tick;
             if (state.sanity > NightmareConfig.SANITY_BREAKPOINT) {
                 state.responsibleKeeperId = responsibleWatcher.getUUID();
+                feedingKeepers.put(player.getUUID(), responsibleWatcher.getUUID());
             }
             state.sanity = Math.max(0.0F, state.sanity - NightmareConfig.SANITY_DRAIN_PER_TICK);
         } else if (tick - state.lastGazeTick >= NightmareConfig.SANITY_REGEN_DELAY_TICKS) {
@@ -495,7 +527,7 @@ public final class NightmareManager {
                 responsibleKeeperId,
                 () -> player.hurt(player.damageSources().magic(), Float.MAX_VALUE)
         );
-        sync(player, state, hasKeeper(player.server));
+        sync(player, state, shouldShowSanity(player.server));
     }
 
     private void captureTrialInventory(ServerPlayer player, NightmarePlayerState state) {
@@ -596,17 +628,18 @@ public final class NightmareManager {
         });
     }
 
-    private boolean hasKeeper(MinecraftServer server) {
-        return server.getPlayerList().getPlayers().stream().anyMatch(this::isKeeper);
+    private static boolean shouldShowSanity(MinecraftServer server) {
+        return GameManager.getPhaseValue() > 0 && GameManager.hasActiveKeeperManiac(server);
     }
 
-    private void sync(ServerPlayer player, NightmarePlayerState state, boolean keeperPresent) {
+    private void sync(ServerPlayer player, NightmarePlayerState state, boolean showSanity) {
         int secondsLeft = state.isInTrial()
                 ? Math.max(0, (int) ((state.trialEndsAt - player.server.overworld().getGameTime()) / 20))
                 : 0;
         long immunityTicksLeft = Math.max(0L, state.sanityImmunityUntil - player.level().getGameTime());
         int immunitySecondsLeft = (int) ((immunityTicksLeft + 19L) / 20L);
-        sendState(player, new NightmareSyncState(keeperPresent, state.sanity,
+        boolean visible = showSanity && !isKeeper(player) && !player.isCreative() && !player.isSpectator();
+        sendState(player, new NightmareSyncState(visible, state.sanity,
                 state.trialType, secondsLeft, immunitySecondsLeft));
     }
 

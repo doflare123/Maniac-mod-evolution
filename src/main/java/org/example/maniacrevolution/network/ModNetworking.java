@@ -8,6 +8,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.downed.DownedHudPacket;
+import org.example.maniacrevolution.downed.DownedPosePacket;
 import org.example.maniacrevolution.network.packets.*;
 import org.example.maniacrevolution.network.packets.MapVotingPacket;
 import org.example.maniacrevolution.network.packets.MapVotingResultPacket;
@@ -19,7 +20,7 @@ import org.example.maniacrevolution.network.packets.UpdateSettingsPacket;
 import org.example.maniacrevolution.network.packets.GiveSettingsToAllPacket;
 
 public class ModNetworking {
-    private static final String PROTOCOL_VERSION = "6";
+    private static final String PROTOCOL_VERSION = "38";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(Maniacrev.MODID, "main"),
@@ -31,6 +32,47 @@ public class ModNetworking {
     private static int packetId = 0;
 
     public static void register() {
+        CHANNEL.messageBuilder(SyringeAnimationPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(SyringeAnimationPacket::encode).decoder(SyringeAnimationPacket::decode)
+                .consumerMainThread(SyringeAnimationPacket::handle).add();
+        CHANNEL.messageBuilder(org.example.maniacrevolution.engineer.EngineerActionPacket.class, packetId++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(org.example.maniacrevolution.engineer.EngineerActionPacket::encode).decoder(org.example.maniacrevolution.engineer.EngineerActionPacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.engineer.EngineerActionPacket::handle).add();
+        CHANNEL.messageBuilder(org.example.maniacrevolution.engineer.EngineerStatePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(org.example.maniacrevolution.engineer.EngineerStatePacket::encode).decoder(org.example.maniacrevolution.engineer.EngineerStatePacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.engineer.EngineerStatePacket::handle).add();
+        CHANNEL.messageBuilder(org.example.maniacrevolution.forester.ForesterWorkPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(org.example.maniacrevolution.forester.ForesterWorkPacket::encode)
+                .decoder(org.example.maniacrevolution.forester.ForesterWorkPacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.forester.ForesterWorkPacket::handle).add();
+        CHANNEL.messageBuilder(org.example.maniacrevolution.forester.ForesterStatePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(org.example.maniacrevolution.forester.ForesterStatePacket::encode)
+                .decoder(org.example.maniacrevolution.forester.ForesterStatePacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.forester.ForesterStatePacket::handle).add();
+        CHANNEL.messageBuilder(org.example.maniacrevolution.forester.ForesterInputPacket.class, packetId++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(org.example.maniacrevolution.forester.ForesterInputPacket::encode)
+                .decoder(org.example.maniacrevolution.forester.ForesterInputPacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.forester.ForesterInputPacket::handle).add();
+        CHANNEL.messageBuilder(org.example.maniacrevolution.helsing.HelsingStatePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(org.example.maniacrevolution.helsing.HelsingStatePacket::encode)
+                .decoder(org.example.maniacrevolution.helsing.HelsingStatePacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.helsing.HelsingStatePacket::handle).add();
+        CHANNEL.messageBuilder(org.example.maniacrevolution.helsing.SelectHelsingBoltPacket.class, packetId++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(org.example.maniacrevolution.helsing.SelectHelsingBoltPacket::encode)
+                .decoder(org.example.maniacrevolution.helsing.SelectHelsingBoltPacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.helsing.SelectHelsingBoltPacket::handle).add();
+        CHANNEL.messageBuilder(org.example.maniacrevolution.techies.TechiesPosePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(org.example.maniacrevolution.techies.TechiesPosePacket::encode)
+                .decoder(org.example.maniacrevolution.techies.TechiesPosePacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.techies.TechiesPosePacket::handle).add();
+        CHANNEL.messageBuilder(org.example.maniacrevolution.techies.TechiesActionPacket.class, packetId++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(org.example.maniacrevolution.techies.TechiesActionPacket::encode)
+                .decoder(org.example.maniacrevolution.techies.TechiesActionPacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.techies.TechiesActionPacket::handle).add();
+        CHANNEL.messageBuilder(org.example.maniacrevolution.techies.TechiesStatePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(org.example.maniacrevolution.techies.TechiesStatePacket::encode)
+                .decoder(org.example.maniacrevolution.techies.TechiesStatePacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.techies.TechiesStatePacket::handle).add();
         // Server -> Client
         CHANNEL.messageBuilder(SyncPlayerDataPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(SyncPlayerDataPacket::encode)
@@ -516,6 +558,89 @@ public class ModNetworking {
                 .consumerMainThread(PreGameReadyStatePacket::handle)
                 .add();
 
+        CHANNEL.messageBuilder(WardenFormPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WardenFormPacket::encode)
+                .decoder(WardenFormPacket::decode)
+                .consumerMainThread(WardenFormPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(WardenNoisePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WardenNoisePacket::encode)
+                .decoder(WardenNoisePacket::decode)
+                .consumerMainThread(WardenNoisePacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(WardenShriekerEchoPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WardenShriekerEchoPacket::encode).decoder(WardenShriekerEchoPacket::decode)
+                .consumerMainThread(WardenShriekerEchoPacket::handle).add();
+        CHANNEL.messageBuilder(WardenShriekSoundPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WardenShriekSoundPacket::encode).decoder(WardenShriekSoundPacket::decode)
+                .consumerMainThread(WardenShriekSoundPacket::handle).add();
+
+        CHANNEL.messageBuilder(WardenSniffPacket.class, packetId++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(WardenSniffPacket::encode).decoder(WardenSniffPacket::decode)
+                .consumerMainThread(WardenSniffPacket::handle).add();
+        CHANNEL.messageBuilder(WardenScentPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WardenScentPacket::encode).decoder(WardenScentPacket::decode)
+                .consumerMainThread(WardenScentPacket::handle).add();
+
+        CHANNEL.messageBuilder(WardenCombatInputPacket.class, packetId++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(WardenCombatInputPacket::encode).decoder(WardenCombatInputPacket::decode)
+                .consumerMainThread(WardenCombatInputPacket::handle).add();
+        CHANNEL.messageBuilder(WardenCombatStatePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WardenCombatStatePacket::encode).decoder(WardenCombatStatePacket::decode)
+                .consumerMainThread(WardenCombatStatePacket::handle).add();
+        CHANNEL.messageBuilder(WardenWavePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WardenWavePacket::encode).decoder(WardenWavePacket::decode)
+                .consumerMainThread(WardenWavePacket::handle).add();
+
+        CHANNEL.messageBuilder(WardenMeleeFeedbackPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WardenMeleeFeedbackPacket::encode).decoder(WardenMeleeFeedbackPacket::decode)
+                .consumerMainThread(WardenMeleeFeedbackPacket::handle).add();
+
+        CHANNEL.messageBuilder(WardenAnimationPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WardenAnimationPacket::encode).decoder(WardenAnimationPacket::decode)
+                .consumerMainThread(WardenAnimationPacket::handle).add();
+
+        CHANNEL.messageBuilder(Scp173HoldPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(Scp173HoldPacket::encode).decoder(Scp173HoldPacket::decode)
+                .consumerMainThread(Scp173HoldPacket::handle).add();
+
+        CHANNEL.messageBuilder(Scp173FormPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(Scp173FormPacket::encode).decoder(Scp173FormPacket::decode)
+                .consumerMainThread(Scp173FormPacket::handle).add();
+
+        CHANNEL.messageBuilder(Scp173InputPacket.class, packetId++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(Scp173InputPacket::encode).decoder(Scp173InputPacket::decode)
+                .consumerMainThread(Scp173InputPacket::handle).add();
+        CHANNEL.messageBuilder(Scp173StatusPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(Scp173StatusPacket::encode).decoder(Scp173StatusPacket::decode)
+                .consumerMainThread(Scp173StatusPacket::handle).add();
+
+        CHANNEL.messageBuilder(WardenStaminaPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WardenStaminaPacket::encode).decoder(WardenStaminaPacket::decode)
+                .consumerMainThread(WardenStaminaPacket::handle).add();
+
+        // Preserve the retired message's ID; no effect or sender remains.
+        CHANNEL.messageBuilder(org.example.maniacrevolution.atmosphere.ChaseStatePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(org.example.maniacrevolution.atmosphere.ChaseStatePacket::encode)
+                .decoder(org.example.maniacrevolution.atmosphere.ChaseStatePacket::decode)
+                .consumerMainThread(org.example.maniacrevolution.atmosphere.ChaseStatePacket::handle).add();
+
+        CHANNEL.messageBuilder(KeeperVisionPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(KeeperVisionPacket::encode).decoder(KeeperVisionPacket::decode)
+                .consumerMainThread(KeeperVisionPacket::handle).add();
+
+        CHANNEL.messageBuilder(StaminaSyncPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(StaminaSyncPacket::encode).decoder(StaminaSyncPacket::decode)
+                .consumerMainThread(StaminaSyncPacket::handle).add();
+        CHANNEL.messageBuilder(DashStartedPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(DashStartedPacket::encode).decoder(DashStartedPacket::decode)
+                .consumerMainThread(DashStartedPacket::handle).add();
+        CHANNEL.messageBuilder(DownedPosePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(DownedPosePacket::encode).decoder(DownedPosePacket::decode)
+                .consumerMainThread(DownedPosePacket::handle).add();
+
         Maniacrev.LOGGER.info("Network packets registered: {} packets", packetId);
     }
 
@@ -533,6 +658,10 @@ public class ModNetworking {
      */
     public static <MSG> void sendToPlayer(MSG message, ServerPlayer player) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
+    }
+
+    public static <MSG> void sendToTrackingPlayer(MSG message, ServerPlayer player) {
+        CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player), message);
     }
 
     /**

@@ -18,8 +18,10 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.PacketDistributor;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.ModItems;
+import org.example.maniacrevolution.colorroulette.ColorRouletteManager;
 import org.example.maniacrevolution.data.PlayerData;
 import org.example.maniacrevolution.data.PlayerDataManager;
+import org.example.maniacrevolution.necromancer.NecromancerResurrection;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.GameStatePacket;
 import org.example.maniacrevolution.nightmare.NightmareConfig;
@@ -110,6 +112,8 @@ public class GameManager {
         Score score = scoreboard.getOrCreatePlayerScore("game", obj);
         score.setScore(phase);
 
+        if (phase == 0) ColorRouletteManager.clearLobbyState(server);
+
         // Оповещаем всех игроков
         if (phase != 3) {
             clearManiacPhaseGlowing();
@@ -124,6 +128,8 @@ public class GameManager {
                 PlayerData data = PlayerDataManager.get(player);
                 data.onPhaseChange(player, newPhase);
             }
+        } else {
+            NecromancerResurrection.clearPending(server);
         }
 
         syncGameState();
@@ -199,6 +205,9 @@ public class GameManager {
 
     public static void startGame(CommandSourceStack source) {
         if (server == null) return;
+        NecromancerResurrection.clearPending(server);
+        org.example.maniacrevolution.techies.TechiesManager.resetMatch(server);
+        org.example.maniacrevolution.engineer.EngineerManager.resetMatch(server);
 
         // A new match always starts from the saved menu settings, even if a
         // datapack or a previous round left a paused countdown behind.
@@ -237,7 +246,7 @@ public class GameManager {
             return;
         }
 
-        if (!hasActiveKeeperManiac()) {
+        if (!hasActiveKeeperManiac(server)) {
             Maniacrev.LOGGER.info("No active Keeper of Nightmares found, skipped awakening needle distribution");
             return;
         }
@@ -267,10 +276,9 @@ public class GameManager {
         return mode == GameType.ADVENTURE || mode == GameType.SURVIVAL;
     }
 
-    private static boolean hasActiveKeeperManiac() {
+    public static boolean hasActiveKeeperManiac(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            PlayerTeam team = (PlayerTeam) player.getTeam();
-            if (team == null || !MANIAC_TEAM_NAME.equalsIgnoreCase(team.getName())) {
+            if (!isInManiacTeam(player)) {
                 continue;
             }
 
@@ -298,6 +306,8 @@ public class GameManager {
 
     public static void stopGame(CommandSourceStack source) {
         if (server != null) StatsManager.onGameStopped(server);
+        org.example.maniacrevolution.techies.TechiesManager.resetMatch(source.getServer());
+        org.example.maniacrevolution.engineer.EngineerManager.resetMatch(source.getServer());
         if (server != null) {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 org.example.maniacrevolution.downed.DownedEventHandler.resetForMatch(player);

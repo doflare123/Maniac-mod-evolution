@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -28,6 +29,7 @@ import org.example.maniacrevolution.data.ClientPlayerData;
 import org.example.maniacrevolution.effect.ModEffects;
 import org.example.maniacrevolution.fleshheap.ClientFleshHeapData;
 import org.example.maniacrevolution.flower.FlowerVariant;
+import org.example.maniacrevolution.helsing.HelsingClient;
 import org.example.maniacrevolution.item.IItemWithAbility;
 import org.example.maniacrevolution.item.ITimedAbility;
 import org.example.maniacrevolution.item.armor.MedicalMaskItem;
@@ -35,17 +37,22 @@ import org.example.maniacrevolution.item.armor.NecromancerArmorItem;
 import org.example.maniacrevolution.keybind.ModKeybinds;
 import org.example.maniacrevolution.mana.ClientManaData;
 import org.example.maniacrevolution.perk.PerkType;
+import org.example.maniacrevolution.perk.perks.common.DashPerk;
 import org.example.maniacrevolution.perk.perks.maniac.BouquetToTheOtherSidePerk;
 import org.example.maniacrevolution.settings.ClientGameSettings;
+import org.example.maniacrevolution.stamina.DashMovement;
+import org.example.maniacrevolution.stamina.Stamina;
+import org.example.maniacrevolution.stamina.client.ClientStamina;
+import org.example.maniacrevolution.stamina.client.PlayerLocomotionAnimations;
+import org.example.maniacrevolution.techies.MineType;
+import org.example.maniacrevolution.techies.client.TechiesClient;
 import org.example.maniacrevolution.util.PlayerModeUtil;
 
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 
 public class CustomHud implements IGuiOverlay {
     public static final CustomHud INSTANCE = new CustomHud();
@@ -62,9 +69,14 @@ public class CustomHud implements IGuiOverlay {
     private static final int TIMED_EFFECT_SECTION_GAP = 4;
     private static final int MAX_TIMED_EFFECTS_PER_ROW = 6;
     private static final int MAX_VISIBLE_TIMED_EFFECTS = MAX_TIMED_EFFECTS_PER_ROW * 2;
+    private static final MineType[] MINE_TYPES = MineType.values();
+    private static final Comparator<TimedEffectState> TIMED_EFFECT_ORDER = Comparator
+            .comparingInt((TimedEffectState effect) -> effect.priority)
+            .thenComparing(effect -> effect.sortKey);
     private static final int CHAT_HUD_OFFSET = 14;
     private static final int RESOURCE_BAR_WIDTH = 120;
     private static final int RESOURCE_BAR_HEIGHT = 14;
+    private static final int STAMINA_BAR_HEIGHT = 6;
     private static final int ADDICTION_INDICATOR_WIDTH = 68;
     private static final int BOUQUET_FLOWER_ICON_CENTER = 8;
     private static final int BOUQUET_FLOWER_HORIZONTAL_SPACING = 7;
@@ -82,7 +94,9 @@ public class CustomHud implements IGuiOverlay {
     private static final int HP_COLOR = 0xFFE04444;
     private static final int HP_TRAIL_COLOR = 0xFFC98A8A;
     private static final int MANA_COLOR = 0xFF3C9FE8;
+    private static final int STAMINA_COLOR = 0xFF52C96D;
     private static final int ABSORPTION_COLOR = 0xFFFFC94A;
+    private static final int SCRAP_ARMOR_COLOR = 0xFF65717D;
     private static final int PENALTY_BG = 0xD02A1115;
     private static final int PENALTY_BORDER = 0xFFD54A54;
 
@@ -93,13 +107,27 @@ public class CustomHud implements IGuiOverlay {
 
     private static final long ITEM_NAME_DURATION_MS = 1500L;
     private static final long ITEM_NAME_FADE_MS = 400L;
+    private static final int CIRCLE_SEGMENTS = 64;
+    private static final double[] CIRCLE_COS = new double[CIRCLE_SEGMENTS];
+    private static final double[] CIRCLE_SIN = new double[CIRCLE_SEGMENTS];
+
+    static {
+        for (int i = 0; i < CIRCLE_SEGMENTS; i++) {
+            double angle = -Math.PI / 2.0 + Math.PI * 2.0 * i / CIRCLE_SEGMENTS;
+            CIRCLE_COS[i] = Math.cos(angle);
+            CIRCLE_SIN[i] = Math.sin(angle);
+        }
+    }
     private static int activePerkCenterX = Integer.MIN_VALUE;
     private static int activePerkCenterY = Integer.MIN_VALUE;
 
     private final HudAnimationState animation = new HudAnimationState();
-    private final Map<MobEffect, TimedEffectState> timedEffectStates = new HashMap<>();
+    private LocalPlayer staminaPlayer;
+    private final Map<MobEffectInstance, TimedEffectState> timedEffectStates = new IdentityHashMap<>();
+    private final List<TimedEffectState> timedEffects = new ArrayList<>();
     private ItemStack lastSelectedItem = ItemStack.EMPTY;
-    private UUID timedEffectPlayer;
+    private Player timedEffectPlayer;
+    private int timedEffectUpdate;
     private long itemNameShowTime;
 
     @Override
@@ -123,7 +151,7 @@ public class CustomHud implements IGuiOverlay {
     private void renderHud(GuiGraphics gui, float partialTick, int screenWidth,
                            int screenHeight, boolean chatOpen) {
         Minecraft mc = Minecraft.getInstance();
-        Player player = mc.player;
+        LocalPlayer player = mc.player;
         if (mc.options.hideGui || player == null || !PlayerModeUtil.isSurvivalOrAdventure(player)
                 || !HudConfig.isCustomHudEnabled()) {
             return;
@@ -132,11 +160,18 @@ public class CustomHud implements IGuiOverlay {
         float healthPercent = safeRatio(player.getHealth(), player.getMaxHealth());
         float manaPercent = ClientManaData.getManaPercentage();
         boolean hasStatus = hasContextStatus(player);
-        animation.update(healthPercent, manaPercent, player.getInventory().selected, hasStatus, mc.isPaused());
+        if (staminaPlayer != player) {
+            staminaPlayer = player;
+            animation.resetStamina();
+        }
+        animation.update(healthPercent, manaPercent, ClientStamina.cells(player),
+                player.getInventory().selected, hasStatus, mc.isPaused());
 
         int hudY = screenHeight - HUD_HEIGHT - 4 - (chatOpen ? CHAT_HUD_OFFSET : 0);
 
         renderDock(gui, screenWidth / 2, hudY, player);
+        renderDodgeWindow(gui, player, partialTick, screenWidth / 2, screenHeight / 2);
+        org.example.maniacrevolution.engineer.client.EngineerClient.resourceHud(gui, screenWidth - 5, screenHeight - 5 - (chatOpen ? CHAT_HUD_OFFSET : 0));
         int timedEffectsHeight = renderTimedEffects(gui, partialTick, screenWidth,
                 hudY - TIMED_EFFECT_SECTION_GAP, player);
         renderContextStatus(gui, screenWidth / 2, hudY - 16 - timedEffectsHeight, player);
@@ -154,64 +189,76 @@ public class CustomHud implements IGuiOverlay {
         GeneratorChargeHud.render(gui, screenWidth - GeneratorChargeHud.WIDTH - 5, trackerY);
     }
 
+    void updateTimedEffects(Player player) {
+        if (player != timedEffectPlayer) {
+            timedEffectStates.clear();
+            timedEffectPlayer = player;
+        }
+        timedEffects.clear();
+        if (player == null) return;
+
+        timedEffectUpdate++;
+        for (MobEffectInstance effect : player.getActiveEffects()) {
+            addVisibleTimedEffect(effect);
+        }
+        MobEffectInstance protection = HelsingClient.getDisplayedProtection(player);
+        if (protection != null) addVisibleTimedEffect(protection);
+        if (!timedEffectStates.isEmpty()) {
+            timedEffectStates.values().removeIf(state -> state.lastUpdate != timedEffectUpdate);
+        }
+        if (timedEffects.size() > 1) timedEffects.sort(TIMED_EFFECT_ORDER);
+    }
+
+    private void addVisibleTimedEffect(MobEffectInstance effect) {
+        if (!isVisibleTimedEffect(effect)) return;
+
+        TimedEffectState state = timedEffectStates.computeIfAbsent(effect, TimedEffectState::new);
+        int remainingDuration = Math.max(0, effect.getDuration());
+        if (state.amplifier != effect.getAmplifier() || remainingDuration > state.previousRemainingDuration) {
+            state.totalDuration = Math.max(1, remainingDuration);
+            state.amplifier = effect.getAmplifier();
+        }
+        state.previousRemainingDuration = remainingDuration;
+        state.lastUpdate = timedEffectUpdate;
+        timedEffects.add(state);
+    }
+
+    private int visibleTimedEffectCount(Player player) {
+        // A new local player can render before its first client tick.
+        if (player != timedEffectPlayer) updateTimedEffects(player);
+        return Math.min(MAX_VISIBLE_TIMED_EFFECTS, timedEffects.size());
+    }
+
     private int renderTimedEffects(GuiGraphics gui, float partialTick, int screenWidth,
                                    int bottomY, Player player) {
-        if (!player.getUUID().equals(timedEffectPlayer)) {
-            timedEffectStates.clear();
-            timedEffectPlayer = player.getUUID();
-        }
-
-        List<MobEffectInstance> allEffects = player.getActiveEffects().stream()
-                .filter(CustomHud::isVisibleTimedEffect)
-                .sorted(Comparator
-                        .comparingInt(CustomHud::getTimedEffectPriority)
-                        .thenComparing(effect ->
-                                BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect()).toString()))
-                .toList();
-
-        Set<MobEffect> activeEffectTypes = new HashSet<>();
-        for (MobEffectInstance effect : allEffects) {
-            activeEffectTypes.add(effect.getEffect());
-            updateTimedEffectState(effect);
-        }
-        timedEffectStates.keySet().removeIf(effect -> !activeEffectTypes.contains(effect));
-
-        List<MobEffectInstance> effects = allEffects.stream()
-                .limit(MAX_VISIBLE_TIMED_EFFECTS)
-                .toList();
-        if (effects.isEmpty()) {
-            return 0;
-        }
+        int mineCount = TechiesClient.eligible() ? MINE_TYPES.length : 0;
+        int count = visibleTimedEffectCount(player) + mineCount;
+        if (count == 0) return 0;
 
         int effectsPerRow = MAX_TIMED_EFFECTS_PER_ROW;
-        int rowCount = (effects.size() + effectsPerRow - 1) / effectsPerRow;
 
-        for (int index = 0; index < effects.size(); index++) {
+        for (int index = 0; index < count; index++) {
             int row = index / effectsPerRow;
             int indexInRow = index % effectsPerRow;
-            int effectsInRow = Math.min(effectsPerRow, effects.size() - row * effectsPerRow);
+            int effectsInRow = Math.min(effectsPerRow, count - row * effectsPerRow);
             int rowWidth = effectsInRow * TIMED_EFFECT_SIZE
                     + (effectsInRow - 1) * TIMED_EFFECT_GAP;
             int x = (screenWidth - rowWidth) / 2
                     + indexInRow * (TIMED_EFFECT_SIZE + TIMED_EFFECT_GAP);
             int y = bottomY - TIMED_EFFECT_SIZE
                     - row * (TIMED_EFFECT_SIZE + TIMED_EFFECT_GAP);
-            renderTimedEffect(gui, effects.get(index), partialTick, x, y);
+            if (index < mineCount) renderMineStatus(gui, MINE_TYPES[index], x, y);
+            else renderTimedEffect(gui, timedEffects.get(index - mineCount), partialTick, x, y);
         }
 
-        return rowCount * TIMED_EFFECT_SIZE
-                + (rowCount - 1) * TIMED_EFFECT_GAP
-                + TIMED_EFFECT_SECTION_GAP;
+        return timedEffectSectionHeight(count);
     }
 
-    private void renderTimedEffect(GuiGraphics gui, MobEffectInstance effect,
+    private void renderTimedEffect(GuiGraphics gui, TimedEffectState state,
                                    float partialTick, int x, int y) {
+        MobEffectInstance effect = state.instance;
         MobEffect effectType = effect.getEffect();
         int remainingDuration = Math.max(0, effect.getDuration());
-        TimedEffectState state = timedEffectStates.get(effectType);
-        if (state == null) {
-            state = updateTimedEffectState(effect);
-        }
 
         float progress = effect.isInfiniteDuration() ? 1.0F
                 : Mth.clamp((remainingDuration - partialTick)
@@ -236,37 +283,52 @@ public class CustomHud implements IGuiOverlay {
         renderCircularProgress(gui, x, y, TIMED_EFFECT_SIZE, progress, effectColor, 2);
     }
 
-    private TimedEffectState updateTimedEffectState(MobEffectInstance effect) {
-        MobEffect effectType = effect.getEffect();
-        int remainingDuration = Math.max(0, effect.getDuration());
-        TimedEffectState state = timedEffectStates.get(effectType);
-        if (state == null
-                || state.instance != effect
-                || state.amplifier != effect.getAmplifier()
-                || remainingDuration > state.previousRemainingDuration) {
-            state = new TimedEffectState(effect, Math.max(1, remainingDuration),
-                    remainingDuration, effect.getAmplifier());
-            timedEffectStates.put(effectType, state);
+    private void renderMineStatus(GuiGraphics gui,org.example.maniacrevolution.techies.MineType type,int x,int y) {
+        long remaining=org.example.maniacrevolution.techies.client.TechiesHud.remaining(type);
+        int color=org.example.maniacrevolution.techies.client.TechiesHud.color(type);
+        renderFilledCircle(gui,x,y,TIMED_EFFECT_SIZE,0xE0181B20);
+        gui.renderItem(new ItemStack(type.item()),x+3,y+3);
+        // GeoItems write depth at z=150; status badges/countdown must sit above that model.
+        gui.pose().pushPose(); gui.pose().translate(0,0,200);
+        renderCircularProgress(gui,x,y,TIMED_EFFECT_SIZE,1,0xB05B626C,2);
+        renderCircularProgress(gui,x,y,TIMED_EFFECT_SIZE,remaining==0?1:(float)remaining/type.cooldown,color,2);
+        if(remaining==0) {
+            gui.fill(x+14,y+15,x+21,y+22,0xE011261C);
+            gui.fill(x+15,y+18,x+17,y+20,0xFF9FF2BB);
+            gui.fill(x+17,y+16,x+19,y+19,0xFF9FF2BB);
         } else {
-            state.previousRemainingDuration = remainingDuration;
+            String seconds=Long.toString((remaining+19)/20); int w=Minecraft.getInstance().font.width(seconds);
+            gui.fill(x+(TIMED_EFFECT_SIZE-w)/2-1,y+13,x+(TIMED_EFFECT_SIZE+w)/2+1,y+22,0xD010141B);
+            gui.drawString(Minecraft.getInstance().font,seconds,x+(TIMED_EFFECT_SIZE-w)/2,y+13,0xFFFFD48A,true);
         }
-        return state;
+        var mc=Minecraft.getInstance();
+        if(!mc.mouseHandler.isMouseGrabbed() && (mc.screen instanceof ChatScreen
+                || org.example.maniacrevolution.techies.client.TechiesClient.menuOpen())) {
+            int mx=(int)(mc.mouseHandler.xpos()*mc.getWindow().getGuiScaledWidth()/mc.getWindow().getScreenWidth());
+            int my=(int)(mc.mouseHandler.ypos()*mc.getWindow().getGuiScaledHeight()/mc.getWindow().getScreenHeight());
+            if(mx>=x && mx<x+TIMED_EFFECT_SIZE && my>=y && my<y+TIMED_EFFECT_SIZE)
+                gui.renderTooltip(mc.font,net.minecraft.network.chat.Component.translatable(
+                        org.example.maniacrevolution.techies.client.TechiesHud.stateKey(type)),mx,my);
+        }
+        gui.pose().popPose();
     }
 
     private static boolean isVisibleTimedEffect(MobEffectInstance effect) {
         return effect.showIcon() && (!effect.isInfiniteDuration()
-                || effect.getEffect() == ModEffects.GREEN_CHARGE.get());
-    }
-
-    private static int getTimedEffectPriority(MobEffectInstance effect) {
-        ResourceLocation id = BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect());
-        return id != null && Maniacrev.MODID.equals(id.getNamespace()) ? 0 : 1;
+                || effect.getEffect() == ModEffects.GREEN_CHARGE.get()
+                || effect.getEffect() == ModEffects.WARDEN_ARMOR.get()
+                || effect.getEffect() == ModEffects.WARDEN_WEIGHT.get()
+                || effect.getEffect() == ModEffects.WARDEN_BURST.get()
+                || effect.getEffect() == ModEffects.SCP173_ARMOR.get());
     }
 
     public static int getTimedEffectSectionHeight(Player player) {
         if (player == null) return 0;
-        int effectCount = (int) Math.min(MAX_VISIBLE_TIMED_EFFECTS,
-                player.getActiveEffects().stream().filter(CustomHud::isVisibleTimedEffect).count());
+        int mineCount = TechiesClient.eligible() ? MINE_TYPES.length : 0;
+        return timedEffectSectionHeight(INSTANCE.visibleTimedEffectCount(player) + mineCount);
+    }
+
+    private static int timedEffectSectionHeight(int effectCount) {
         if (effectCount == 0) return 0;
         int rowCount = (effectCount + MAX_TIMED_EFFECTS_PER_ROW - 1)
                 / MAX_TIMED_EFFECTS_PER_ROW;
@@ -294,7 +356,7 @@ public class CustomHud implements IGuiOverlay {
         }
     }
 
-    private void renderDock(GuiGraphics gui, int centerX, int y, Player player) {
+    private void renderDock(GuiGraphics gui, int centerX, int y, LocalPlayer player) {
         List<ClientPlayerData.ClientPerkData> perks = ClientPlayerData.getSelectedPerks();
         int activeIndex = ClientPlayerData.getActivePerkIndex();
         String activateKey = ModKeybinds.ACTIVATE_PERK.getTranslatedKeyMessage().getString();
@@ -318,6 +380,8 @@ public class CustomHud implements IGuiOverlay {
         int effectsY = y + 4;
         renderHealthBar(gui, player, healthX, resourcesY);
         renderManaBar(gui, manaX, resourcesY);
+        renderStaminaBar(gui, manaX, resourcesY + RESOURCE_BAR_HEIGHT + 2,
+                animation.stamina(), ClientStamina.denialRemaining(player));
 
         int currentX = effectX;
 
@@ -352,32 +416,43 @@ public class CustomHud implements IGuiOverlay {
 
     private void renderHealthBar(GuiGraphics gui, Player player, int x, int y) {
         int innerWidth = RESOURCE_BAR_WIDTH - 2;
+        float scrapArmor = org.example.maniacrevolution.engineer.client.EngineerClient.armor();
+        float absorption = player.getAbsorptionAmount();
+        // A reserve extends effective HP, so it stays visible even at full health.
+        float capacity = Math.max(1, player.getMaxHealth() + (scrapArmor > 0 ? scrapArmor + absorption : 0));
+        float healthScale = player.getMaxHealth() / capacity;
         gui.fill(x, y, x + RESOURCE_BAR_WIDTH, y + RESOURCE_BAR_HEIGHT, 0xE02B1114);
 
-        int trailWidth = Math.round(innerWidth * Mth.clamp(animation.healthTrail(), 0.0f, 1.0f));
-        int healthWidth = Math.round(innerWidth * Mth.clamp(animation.health(), 0.0f, 1.0f));
+        int trailWidth = Math.round(innerWidth * Mth.clamp(animation.healthTrail(), 0.0f, 1.0f) * healthScale);
+        int healthWidth = Math.round(innerWidth * Mth.clamp(animation.health(), 0.0f, 1.0f) * healthScale);
         if (trailWidth > 0) gui.fill(x + 1, y + 1, x + 1 + trailWidth, y + RESOURCE_BAR_HEIGHT - 1, HP_TRAIL_COLOR);
         if (healthWidth > 0) gui.fill(x + 1, y + 1, x + 1 + healthWidth, y + RESOURCE_BAR_HEIGHT - 1, HP_COLOR);
 
         float plague = Math.min(ClientPlagueData.getProgress(), animation.health());
-        int plagueWidth = Math.round(innerWidth * Mth.clamp(plague, 0.0f, 1.0f));
+        int plagueWidth = Math.round(innerWidth * Mth.clamp(plague, 0.0f, 1.0f) * healthScale);
         if (plagueWidth > 0) {
             int plagueColor = lerpColor(0xFF236417, 0xFF6DFF3A, ClientPlagueData.getProgress());
             gui.fill(x + 1, y + 1, x + 1 + plagueWidth, y + RESOURCE_BAR_HEIGHT - 1, plagueColor);
         }
 
-        float absorption = player.getAbsorptionAmount();
+        int protectedWidth = Math.min(innerWidth, healthWidth + Math.round(innerWidth * scrapArmor / capacity));
+        if (scrapArmor > 0) {
+            gui.fill(x + 1 + healthWidth, y + 1, x + 1 + protectedWidth, y + RESOURCE_BAR_HEIGHT - 1, SCRAP_ARMOR_COLOR);
+            gui.fill(x + 1 + healthWidth, y + 1, x + 2 + healthWidth, y + RESOURCE_BAR_HEIGHT - 1, 0xFFD5DAE0);
+        }
         if (absorption > 0.0f) {
             int totalWidth = Math.round(innerWidth * Mth.clamp(
-                    (player.getHealth() + absorption) / player.getMaxHealth(), 0.0f, 1.0f));
-            if (totalWidth > healthWidth) {
-                gui.fill(x + 1 + healthWidth, y + 1, x + 1 + totalWidth,
+                    (player.getHealth() + scrapArmor + absorption) / capacity, 0.0f, 1.0f));
+            if (totalWidth > protectedWidth) {
+                gui.fill(x + 1 + protectedWidth, y + 1, x + 1 + totalWidth,
                         y + RESOURCE_BAR_HEIGHT - 1, ABSORPTION_COLOR);
             }
         }
 
         gui.renderOutline(x, y, RESOURCE_BAR_WIDTH, RESOURCE_BAR_HEIGHT, PANEL_BORDER);
         String text = Math.round(player.getHealth()) + " / " + Math.round(player.getMaxHealth());
+        if (scrapArmor > 0) text = net.minecraft.network.chat.Component.translatable("hud.maniacrev.engineer.health_armor",
+                Math.round(player.getHealth()), Math.round(player.getMaxHealth()), org.example.maniacrevolution.engineer.client.EngineerClient.armorText(scrapArmor)).getString();
         if (absorption > 0.0f) text += " +" + Math.round(absorption);
         drawCentered(gui, text, x, y + 3, RESOURCE_BAR_WIDTH, 0xFFFFFFFF);
 
@@ -410,6 +485,47 @@ public class CustomHud implements IGuiOverlay {
         }
     }
 
+    public static void renderStaminaBar(GuiGraphics gui, int x, int y, float amount, float denialRemaining) {
+        float tint = Math.min(1.0f, denialRemaining * 2.5f);
+        float shake = 2.0f * denialRemaining * Mth.sin((1.0f - denialRemaining) * Mth.TWO_PI * 3.0f);
+        int borderColor = withAlpha(lerpColor(PANEL_BORDER, 0xFFFF5260, tint),
+                Math.round(Mth.lerp(tint, PANEL_BORDER >>> 24, 255)));
+        int emptyColor = lerpColor(0xFF203629, 0xFF582126, tint);
+        int fillColor = lerpColor(STAMINA_COLOR, 0xFFFF5260, tint);
+        int highlightColor = lerpColor(0xFFA6F0B1, 0xFFFFA1AA, tint);
+        int width = RESOURCE_BAR_WIDTH - 1;
+        gui.pose().pushPose();
+        gui.pose().translate(x + shake, y, 0);
+        gui.fill(0, 0, RESOURCE_BAR_WIDTH, STAMINA_BAR_HEIGHT, PANEL_BG);
+        gui.renderOutline(0, 0, RESOURCE_BAR_WIDTH, STAMINA_BAR_HEIGHT, borderColor);
+        // Keep the edge smooth at GUI scales where individual cells are only a few pixels wide.
+        int precision = 8;
+        gui.pose().scale(1.0f / precision, 1.0f, 1.0f);
+        for (int cell = 0; cell < Stamina.CELLS; cell++) {
+            int left = (1 + cell * width / Stamina.CELLS) * precision;
+            int right = ((cell + 1) * width / Stamina.CELLS) * precision;
+            gui.fill(left, 1, right, STAMINA_BAR_HEIGHT - 1, emptyColor);
+            int filled = Math.round((right - left) * Mth.clamp(amount - cell, 0.0f, 1.0f));
+            if (filled > 0) {
+                gui.fill(left, 1, left + filled, STAMINA_BAR_HEIGHT - 1, fillColor);
+                gui.fill(left, 1, left + filled, 2, highlightColor);
+            }
+        }
+        gui.pose().popPose();
+    }
+
+    private void renderDodgeWindow(GuiGraphics gui, LocalPlayer player, float partialTick, int centerX, int centerY) {
+        float progress = PlayerLocomotionAnimations.dodgeProgress(player, partialTick);
+        if (progress <= 0.0f) return;
+        int x = centerX - 27;
+        int y = centerY - 36;
+        gui.fill(x, y, x + 54, y + 15, PANEL_BG);
+        gui.renderOutline(x, y, 54, 15, 0xFF70E6DB);
+        String text = net.minecraft.network.chat.Component.translatable("hud.maniacrev.dash.dodge").getString();
+        drawCentered(gui, text, x, y + 2, 54, 0xFFB8FFF3);
+        gui.fill(x + 1, y + 12, x + 1 + Math.round(52 * progress), y + 14, 0xFF70E6DB);
+    }
+
     private void renderPerkSlot(GuiGraphics gui, ClientPlayerData.ClientPerkData perk,
                                 int x, int y, boolean selected, String keyName) {
         Minecraft mc = Minecraft.getInstance();
@@ -426,9 +542,16 @@ public class CustomHud implements IGuiOverlay {
                     y + PERK_ICON_SIZE, 0xC0000000);
             String cooldown = perk.getCooldownSeconds() + "с";
             drawCentered(gui, cooldown, x, y + 8, PERK_ICON_SIZE, 0xFFFFFFFF);
+        } else if (DashPerk.ID.equals(perk.id())) {
+            int cells = DashMovement.COST / Stamina.CELL;
+            String cost = Integer.toString(cells);
+            int color = ClientStamina.cells(mc.player) >= cells ? STAMINA_COLOR : 0xFFFF7777;
+            gui.drawString(mc.font, cost, x + PERK_ICON_SIZE - mc.font.width(cost) - 1,
+                    y + PERK_ICON_SIZE - 10, color, true);
         } else if (perk.hasManaCost()) {
-            String cost = Integer.toString((int) perk.manaCost());
-            int color = ClientManaData.getMana() >= perk.manaCost() ? 0xFF9ED7FF : 0xFFFF7777;
+            float actualCost = perk.manaCost() * org.example.maniacrevolution.helsing.HelsingManager.costMultiplier(Minecraft.getInstance().player);
+            String cost = Integer.toString((int) actualCost);
+            int color = ClientManaData.getMana() >= actualCost ? 0xFF9ED7FF : 0xFFFF7777;
             gui.drawString(mc.font, cost, x + PERK_ICON_SIZE - mc.font.width(cost) - 1,
                     y + PERK_ICON_SIZE - 10, color, true);
         }
@@ -523,12 +646,18 @@ public class CustomHud implements IGuiOverlay {
         gui.fill(x, y, x + ABILITY_ICON_SIZE, y + ABILITY_ICON_SIZE, SLOT_BG);
         ResourceLocation icon = ability.getAbilityIcon();
         RenderSystem.enableBlend();
-        gui.blit(icon, x, y, 0, 0, ABILITY_ICON_SIZE, ABILITY_ICON_SIZE,
-                ABILITY_ICON_SIZE, ABILITY_ICON_SIZE);
+        if (ability instanceof org.example.maniacrevolution.techies.client.TechiesAbilityHud) {
+            gui.blit(icon,x,y,0,0,ABILITY_ICON_SIZE,ABILITY_ICON_SIZE,ABILITY_ICON_SIZE,ABILITY_ICON_SIZE);
+        } else if (ability instanceof org.example.maniacrevolution.warden.client.WardenSniffHud)
+            gui.blit(icon, x + 4, y + 4, 0, 0, 16, 16, 16, 16);
+        else gui.blit(icon, x, y, 0, 0, ABILITY_ICON_SIZE, ABILITY_ICON_SIZE, ABILITY_ICON_SIZE, ABILITY_ICON_SIZE);
         RenderSystem.disableBlend();
         gui.renderOutline(x, y, ABILITY_ICON_SIZE, ABILITY_ICON_SIZE, SLOT_BORDER);
 
-        if (ability instanceof ITimedAbility timed && timed.isAbilityActive(player)) {
+        if (ability instanceof org.example.maniacrevolution.warden.client.WardenSniffHud
+                && org.example.maniacrevolution.warden.client.WardenSniffClient.preparation() > 0) {
+            drawCentered(gui, "…", x, y + 8, ABILITY_ICON_SIZE, 0xFF79E5DC);
+        } else if (ability instanceof ITimedAbility timed && timed.isAbilityActive(player)) {
             renderRectangularProgress(gui, x, y, ABILITY_ICON_SIZE,
                     timed.getDurationProgress(player), 0xFF70E28A);
             int remaining = timed.getRemainingDurationSeconds(player);
@@ -540,8 +669,9 @@ public class CustomHud implements IGuiOverlay {
             drawCentered(gui, ability.getCooldownSeconds(player) + "с", x, y + 8,
                     ABILITY_ICON_SIZE, 0xFFFFFFFF);
         } else if (ability.getManaCost() > 0.0f) {
-            String cost = Integer.toString(Math.round(ability.getManaCost()));
-            int color = ClientManaData.getMana() >= ability.getManaCost() ? 0xFF9ED7FF : 0xFFFF7777;
+            float actualCost = ability.getManaCost() * org.example.maniacrevolution.helsing.HelsingManager.costMultiplier(player);
+            String cost = Integer.toString(Math.round(actualCost));
+            int color = ClientManaData.getMana() >= actualCost ? 0xFF9ED7FF : 0xFFFF7777;
             gui.drawString(mc.font, cost, x + ABILITY_ICON_SIZE - mc.font.width(cost) - 1,
                     y + ABILITY_ICON_SIZE - 10, color, true);
         }
@@ -737,6 +867,12 @@ public class CustomHud implements IGuiOverlay {
     }
 
     private IItemWithAbility findItemWithAbility(Player player) {
+        if (org.example.maniacrevolution.techies.client.TechiesClient.eligible())
+            return org.example.maniacrevolution.techies.client.TechiesAbilityHud.INSTANCE;
+        if (org.example.maniacrevolution.scp173.client.Scp173GameplayClient.statue())
+            return org.example.maniacrevolution.scp173.client.Scp173LightHud.INSTANCE;
+        if (org.example.maniacrevolution.warden.client.WardenSniffClient.eligible())
+            return org.example.maniacrevolution.warden.client.WardenSniffHud.INSTANCE;
         ItemStack mainHand = player.getMainHandItem();
         if (mainHand.getItem() instanceof IItemWithAbility ability) return ability;
 
@@ -772,16 +908,15 @@ public class CustomHud implements IGuiOverlay {
 
     private void renderCircularProgress(GuiGraphics gui, int x, int y, int size,
                                         float progress, int color, int thickness) {
-        int segments = 64;
+        int segments = CIRCLE_SEGMENTS;
         int visibleSegments = Math.round(segments * Mth.clamp(progress, 0.0f, 1.0f));
         double radius = size / 2.0 - 0.75;
         double center = (size - 1) / 2.0;
         for (int inset = 0; inset < thickness; inset++) {
             double ringRadius = radius - inset;
             for (int i = 0; i < visibleSegments; i++) {
-                double angle = -Math.PI / 2.0 + Math.PI * 2.0 * i / segments;
-                int pointX = x + (int) Math.round(center + Math.cos(angle) * ringRadius);
-                int pointY = y + (int) Math.round(center + Math.sin(angle) * ringRadius);
+                int pointX = x + (int) Math.round(center + CIRCLE_COS[i] * ringRadius);
+                int pointY = y + (int) Math.round(center + CIRCLE_SIN[i] * ringRadius);
                 gui.fill(pointX, pointY, pointX + 1, pointY + 1, color);
             }
         }
@@ -851,16 +986,18 @@ public class CustomHud implements IGuiOverlay {
 
     private static final class TimedEffectState {
         private final MobEffectInstance instance;
-        private final int totalDuration;
-        private final int amplifier;
+        private final int priority;
+        private final String sortKey;
+        private int totalDuration = 1;
+        private int amplifier;
         private int previousRemainingDuration;
+        private int lastUpdate;
 
-        private TimedEffectState(MobEffectInstance instance, int totalDuration,
-                                 int previousRemainingDuration, int amplifier) {
+        private TimedEffectState(MobEffectInstance instance) {
             this.instance = instance;
-            this.totalDuration = totalDuration;
-            this.previousRemainingDuration = previousRemainingDuration;
-            this.amplifier = amplifier;
+            ResourceLocation id = BuiltInRegistries.MOB_EFFECT.getKey(instance.getEffect());
+            this.priority = id != null && Maniacrev.MODID.equals(id.getNamespace()) ? 0 : 1;
+            this.sortKey = id == null ? "" : id.toString();
         }
     }
 }

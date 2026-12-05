@@ -23,6 +23,34 @@ public class ModItems {
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, Maniacrev.MODID);
 
+    public static final RegistryObject<Item> ENGINEER_TABLET = ITEMS.register("engineer_tablet", () -> new org.example.maniacrevolution.engineer.EngineerItem(org.example.maniacrevolution.engineer.EngineerItem.Kind.TABLET));
+    public static final RegistryObject<Item> ENGINEER_REMOTE = ITEMS.register("engineer_remote", () -> new org.example.maniacrevolution.engineer.EngineerItem(org.example.maniacrevolution.engineer.EngineerItem.Kind.REMOTE));
+    public static final RegistryObject<Item> ENGINEER_BARRICADE = ITEMS.register("engineer_barricade", () -> new org.example.maniacrevolution.engineer.EngineerItem(org.example.maniacrevolution.engineer.EngineerItem.Kind.BARRICADE));
+    public static final RegistryObject<Item> ENGINEER_PANEL = ITEMS.register("engineer_panel", () -> new org.example.maniacrevolution.engineer.EngineerItem(org.example.maniacrevolution.engineer.EngineerItem.Kind.PANEL));
+    public static final RegistryObject<Item> ENGINEER_SCRAP = ITEMS.register("engineer_scrap", () -> new org.example.maniacrevolution.engineer.EngineerItem(org.example.maniacrevolution.engineer.EngineerItem.Kind.SCRAP));
+
+    public static final RegistryObject<Item> FORESTER_TRAP = ITEMS.register("forester_trap", org.example.maniacrevolution.forester.ForesterTrapItem::new);
+    public static final RegistryObject<Item> PEPPER_CANISTER = ITEMS.register("pepper_canister", org.example.maniacrevolution.forester.PepperCanisterItem::new);
+    public static final RegistryObject<Item> FORESTER_FLASHLIGHT = ITEMS.register("forester_flashlight", org.example.maniacrevolution.forester.ForesterFlashlightItem::new);
+
+    public static final RegistryObject<Item> HELSING_CROSSBOW = ITEMS.register("helsing_crossbow",
+            org.example.maniacrevolution.helsing.HelsingCrossbowItem::new);
+    public static final RegistryObject<Item> HELSING_HAT = ITEMS.register("helsing_hat",
+            org.example.maniacrevolution.helsing.HelsingHatItem::new);
+    public static final RegistryObject<Item> HELSING_IRON_BOLT = ITEMS.register("helsing_iron_bolt",
+            () -> new org.example.maniacrevolution.helsing.HelsingBoltItem(org.example.maniacrevolution.helsing.HelsingBoltItem.Kind.IRON));
+    public static final RegistryObject<Item> HELSING_RUNE_BOLT = ITEMS.register("helsing_rune_bolt",
+            () -> new org.example.maniacrevolution.helsing.HelsingBoltItem(org.example.maniacrevolution.helsing.HelsingBoltItem.Kind.RUNE));
+    public static final RegistryObject<Item> HELSING_SILVER_BOLT = ITEMS.register("helsing_silver_bolt",
+            () -> new org.example.maniacrevolution.helsing.HelsingBoltItem(org.example.maniacrevolution.helsing.HelsingBoltItem.Kind.SILVER));
+    public static final RegistryObject<Item> HELSING_ENCHANTED_BOLT = ITEMS.register("helsing_enchanted_bolt",
+            () -> new org.example.maniacrevolution.helsing.HelsingBoltItem(org.example.maniacrevolution.helsing.HelsingBoltItem.Kind.ENCHANTED));
+    public static final RegistryObject<Item> TECHIES_HELMET = ITEMS.register("techies_helmet", () -> new org.example.maniacrevolution.techies.TechiesItem("techies_helmet"));
+    public static final RegistryObject<Item> TECHIES_REMOTE = ITEMS.register("techies_remote", () -> new org.example.maniacrevolution.techies.TechiesItem("techies_remote"));
+    public static final RegistryObject<Item> TECHIES_MINE_RED = ITEMS.register("techies_mine_red", () -> new org.example.maniacrevolution.techies.TechiesItem("techies_mine_red"));
+    public static final RegistryObject<Item> TECHIES_MINE_GREEN = ITEMS.register("techies_mine_green", () -> new org.example.maniacrevolution.techies.TechiesItem("techies_mine_green"));
+    public static final RegistryObject<Item> TECHIES_MINE_BLUE = ITEMS.register("techies_mine_blue", () -> new org.example.maniacrevolution.techies.TechiesItem("techies_mine_blue"));
+
     public static final RegistryObject<Item> SHOP_TOKEN = ITEMS.register("shop_token",
             () -> new ShopOpenItem(new Item.Properties().stacksTo(1)));
 
@@ -279,6 +307,9 @@ public class ModItems {
 
     public static final RegistryObject<Item> SLOT_MACHINE = ITEMS.register("slot_machine",
             () -> new BlockItem(ModBlocks.SLOT_MACHINE.get(), new Item.Properties().rarity(Rarity.RARE)));
+
+    public static final RegistryObject<Item> WARDEN_SHRIEKER = ITEMS.register("warden_shrieker",
+            () -> new BlockItem(ModBlocks.WARDEN_SHRIEKER.get(), new Item.Properties()));
 
     public static final RegistryObject<Item> NIGHTMARE_LIGHTER =
             ITEMS.register("nightmare_lighter", NightmareLighterItem::new);

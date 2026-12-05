@@ -27,6 +27,27 @@ final class CharacterLoadoutPreview {
         List<Entry> entries = new ArrayList<>();
 
         switch (character.getId()) {
+            case "engineer" -> {
+                addDefined(entries, character, 0, new ItemStack(ModItems.ENGINEER_TABLET.get()), Placement.MAIN_HAND, null);
+                addDefined(entries, character, 1, new ItemStack(ModItems.ENGINEER_REMOTE.get()), Placement.OTHER, null);
+                addDefined(entries, character, 2, new ItemStack(ModItems.ENGINEER_BARRICADE.get()), Placement.OTHER, null);
+                addDefined(entries, character, 3, new ItemStack(ModItems.ENGINEER_PANEL.get()), Placement.OTHER, null);
+            }
+            case "forester" -> {
+                addDefined(entries, character, 0, new ItemStack(ModItems.FORESTER_TRAP.get()), Placement.OTHER, null);
+                addDefined(entries, character, 1, new ItemStack(ModItems.PEPPER_CANISTER.get()), Placement.OTHER, null);
+                addDefined(entries, character, 2, new ItemStack(ModItems.FORESTER_FLASHLIGHT.get()), Placement.MAIN_HAND, null);
+            }
+            case "helsing" -> {
+                addDefined(entries, character, 0, new ItemStack(ModItems.HELSING_CROSSBOW.get()), Placement.MAIN_HAND, null);
+                addDefined(entries, character, 1, new ItemStack(ModItems.HELSING_HAT.get()), Placement.HEAD, null);
+                for (var kind : org.example.maniacrevolution.helsing.HelsingBoltItem.Kind.values())
+                    add(entries, new ItemStack(kind.item()), net.minecraft.network.chat.Component.translatable(kind.key()).getString(), "Выдаётся на карте.", Placement.OTHER);
+            }
+            case "techies" -> {
+                addDefined(entries, character, 0, new ItemStack(ModItems.TECHIES_HELMET.get()), Placement.HEAD, null);
+                addDefined(entries, character, 1, new ItemStack(ModItems.TECHIES_REMOTE.get()), Placement.MAIN_HAND, null);
+            }
             case "alchemist" -> {
                 addDefined(entries, character, 0, waterPotions(), Placement.OTHER, "Взрывное зелье воды");
                 add(entries, new ItemStack(Items.BLAZE_POWDER), "Огненный порошок",

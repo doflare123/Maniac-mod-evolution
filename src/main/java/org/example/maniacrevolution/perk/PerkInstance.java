@@ -74,7 +74,12 @@ public class PerkInstance {
 
     /** Оставшееся время самого старого заряда — именно его показывает HUD. */
     public int getChargeRemainingTicks() {
-        return chargeDurationsRemaining.stream().min(Integer::compareTo).orElse(0);
+        if (chargeDurationsRemaining.isEmpty()) return 0;
+        int remaining = chargeDurationsRemaining.get(0);
+        for (int i = 1; i < chargeDurationsRemaining.size(); i++) {
+            remaining = Math.min(remaining, chargeDurationsRemaining.get(i));
+        }
+        return remaining;
     }
 
     public int getChargeDurationTicks() {
@@ -155,7 +160,7 @@ public class PerkInstance {
         tickCharges(player);
 
         // Уменьшаем кулдаун
-        if (cooldownRemaining > 0) {
+        if (cooldownRemaining > 0 && !org.example.maniacrevolution.helsing.HelsingManager.isFrozen(player)) {
             cooldownRemaining--;
         }
 
@@ -265,7 +270,7 @@ public class PerkInstance {
         }
 
         // Активация
-        perk.consumeMana(player); // тратим ману
+        if (!perk.consumeMana(player)) return ActivationResult.NOT_ENOUGH_MANA;
         perk.onActivate(player);
         startCooldown();
         return ActivationResult.SUCCESS;

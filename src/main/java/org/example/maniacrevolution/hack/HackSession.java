@@ -6,6 +6,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import org.example.maniacrevolution.character.survivor.ScientistClass;
+import org.example.maniacrevolution.downed.DownedCapability;
 import org.example.maniacrevolution.perk.perks.survivor.AltruistExePerk;
 import org.example.maniacrevolution.perk.perks.survivor.DutchHelmPerk;
 import org.example.maniacrevolution.perk.perks.survivor.IdealychPerk;
@@ -60,6 +62,7 @@ public class HackSession {
     }
 
     public BlockPos getPos() { return pos; }
+    public ServerPlayer getHacker() { return hacker; }
 
     /**
      * Тик сессии. Вызывается раз в секунду (20 тиков) из HackManager.tick().
@@ -70,7 +73,7 @@ public class HackSession {
 
         ServerLevel level = (ServerLevel) hacker.level();
 
-        if (!hacker.isAlive() || hacker.hasDisconnected()) {
+        if (!hacker.isAlive() || hacker.hasDisconnected() || DownedCapability.isDowned(hacker)) {
             cancel();
             return false;
         }
@@ -96,16 +99,9 @@ public class HackSession {
         }
 
         // Саппортеры вышедшие из зоны — останавливаем QTE
-        List<ServerPlayer> leftZone = new ArrayList<>();
-        for (ServerPlayer sp : currentQTEPlayers) {
-            if (sp == hacker) continue;
-            if (!supporters.contains(sp)) {
-                HackManager.sendStopQTE(sp);
-                SberSproutManager.onParticipantLeft(sp, sessionId);
-                leftZone.add(sp);
-            }
+        for (ServerPlayer sp : List.copyOf(currentQTEPlayers)) {
+            if (sp != hacker && !supporters.contains(sp)) removeSupporter(sp);
         }
-        currentQTEPlayers.removeAll(leftZone);
 
         Map<ServerPlayer, Float> contributions = calcPoints(supporters);
         float requestedPoints = 0.0F;
@@ -118,6 +114,11 @@ public class HackSession {
                 ? 0.0F
                 : actualPoints / requestedPoints;
         currentPoints += actualPoints;
+
+        Map<ServerPlayer, Float> actualContributions = new LinkedHashMap<>();
+        contributions.forEach((player, points) -> actualContributions.put(player, points * contributionScale));
+        org.example.maniacrevolution.engineer.EngineerManager.onProgress(computerId,
+                currentPoints - actualPoints, currentPoints, actualContributions);
 
         for (Map.Entry<ServerPlayer, Float> entry : contributions.entrySet()) {
             float actualContribution = entry.getValue() * contributionScale;
@@ -178,9 +179,10 @@ public class HackSession {
                 continue;
             }
 
-            float points = isSpecialist(sp)
-                    ? HackConfig.POINTS_PER_SPECIALIST_PER_SECOND
-                    : HackConfig.POINTS_PER_PLAYER_PER_SECOND;
+            float points = HackConfig.POINTS_PER_PLAYER_PER_SECOND;
+            if (isScientist(sp)) {
+                points *= ScientistClass.HACK_SPEED_MULTIPLIER;
+            }
 
             // Голландский Штурвал — только у одного владельца, считает всех кроме себя
             if (sp == dutchOwner) {
@@ -214,6 +216,9 @@ public class HackSession {
         double r2 = HackConfig.SUPPORT_RADIUS * HackConfig.SUPPORT_RADIUS;
         for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
             if (p == hacker) continue;
+            if (DownedCapability.isDowned(p)) continue;
+            if (org.example.maniacrevolution.techies.TechiesManager.placing(p)) continue;
+            if (org.example.maniacrevolution.engineer.EngineerManager.busy(p)) continue;
             if (p.level() != level) continue;
             if (!isSurvivorAdventure(p)) continue;
             if (p.position().distanceToSqr(center) <= r2) result.add(p);
@@ -227,12 +232,12 @@ public class HackSession {
         return team != null && SURVIVORS_TEAM.equalsIgnoreCase(team.getName());
     }
 
-    private static boolean isSpecialist(ServerPlayer p) {
+    private static boolean isScientist(ServerPlayer p) {
         var sb = p.getServer().getScoreboard();
         var obj = sb.getObjective(HackConfig.SURVIVOR_CLASS_OBJECTIVE);
         if (obj == null) return false;
         return sb.getOrCreatePlayerScore(p.getScoreboardName(), obj)
-                .getScore() == HackConfig.SPECIALIST_CLASS;
+                .getScore() == ScientistClass.SCOREBOARD_ID;
     }
 
     // ── QTE ───────────────────────────────────────────────────────────────────
@@ -240,6 +245,7 @@ public class HackSession {
     private final List<ServerPlayer> currentQTEPlayers = new ArrayList<>();
 
     boolean hasQTEParticipant(ServerPlayer player) {
+        if (DownedCapability.isDowned(player)) return false;
         for (ServerPlayer sp : currentQTEPlayers) {
             if (sp.getUUID().equals(player.getUUID())) return true;
         }
@@ -298,7 +304,7 @@ public class HackSession {
         HackManager.get().onComputerHacked(server, computerId, pos);
     }
 
-    private void cancel() {
+    void cancel() {
         org.example.maniacrevolution.stats.StatsManager.count(hacker, "hack_sessions_interrupted", 1);
         finished = true;
         IdealychPerk.resetStacks(hacker);
@@ -338,10 +344,17 @@ public class HackSession {
     }
 
     public void ensureParticipant(ServerPlayer player) {
-        if (hasQTEParticipant(player)) return;
+        if (DownedCapability.isDowned(player) || hasQTEParticipant(player)) return;
         currentQTEPlayers.add(player);
         HackManager.sendStartQTE(player);
         SberSproutManager.onParticipantJoined(player, this);
+    }
+
+    void removeSupporter(ServerPlayer player) {
+        if (currentQTEPlayers.remove(player)) {
+            HackManager.sendStopQTE(player);
+            SberSproutManager.onParticipantLeft(player, sessionId);
+        }
     }
 
     float addSproutPoints(ServerLevel level, float requestedPoints) {
@@ -349,6 +362,7 @@ public class HackSession {
         float actual = Math.min(requestedPoints,
                 Math.max(0.0F, HackConfig.HACK_POINTS_REQUIRED - currentPoints));
         currentPoints += actual;
+        org.example.maniacrevolution.engineer.EngineerManager.observeProgress(computerId, currentPoints);
         updateBlockDisplay(level);
         return actual;
     }
@@ -356,6 +370,7 @@ public class HackSession {
     float removeSproutPoints(ServerLevel level, float requestedPoints) {
         if (finished || requestedPoints <= 0.0F) return 0.0F;
         float actual = Math.min(requestedPoints, Math.max(0.0F, currentPoints));
+        org.example.maniacrevolution.engineer.EngineerManager.observeProgress(computerId, currentPoints);
         currentPoints -= actual;
         updateBlockDisplay(level);
         return actual;

@@ -14,6 +14,14 @@ public class ModBlocks {
     public static final DeferredRegister<Block> BLOCKS =
             DeferredRegister.create(ForgeRegistries.BLOCKS, Maniacrev.MODID);
 
+    public static final RegistryObject<Block> ENGINEER_BARRICADE = BLOCKS.register("engineer_barricade", () -> new org.example.maniacrevolution.engineer.EngineerDeviceBlock(true));
+    public static final RegistryObject<Block> ENGINEER_PANEL = BLOCKS.register("engineer_panel", () -> new org.example.maniacrevolution.engineer.EngineerDeviceBlock(false));
+
+    public static final RegistryObject<Block> FORESTER_TRAP = BLOCKS.register("forester_trap",
+            () -> new org.example.maniacrevolution.forester.ForesterTrapBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(-1, 3600000).sound(SoundType.METAL).noOcclusion().noLootTable()));
+    public static final RegistryObject<Block> FORESTER_LIGHT = BLOCKS.register("forester_light", org.example.maniacrevolution.forester.ForesterLightBlock::new);
+
     public static final RegistryObject<Block> SALT_BLOCK = BLOCKS.register("salt_block",
             () -> new SaltBlock(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.SNOW)
@@ -52,4 +60,8 @@ public class ModBlocks {
     public static void register(IEventBus eventBus) {
         BLOCKS.register(eventBus);
     }
+
+    public static final RegistryObject<Block> WARDEN_SHRIEKER = BLOCKS.register("warden_shrieker",
+            () -> new org.example.maniacrevolution.warden.WardenShriekerBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_CYAN).strength(3.0F).sound(SoundType.SCULK_SHRIEKER).noOcclusion()));
 }

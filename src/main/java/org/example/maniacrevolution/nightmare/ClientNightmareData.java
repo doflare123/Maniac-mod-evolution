@@ -27,8 +27,9 @@ public final class ClientNightmareData {
         sanityImmunitySecondsLeft = immunitySecondsLeft;
     }
 
-    public static boolean isVisible() {
-        return true;
+    /** Server activation flag for the sanity HUD and its visual effects. */
+    public static boolean isActive() {
+        return visible;
     }
 
     public static float getSanityPercent() {
