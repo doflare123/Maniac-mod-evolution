@@ -20,6 +20,11 @@ public final class EngineerClass extends CharacterClass {
     }
 
     @Override
+    public ResourceLocation getFrescoTexture() {
+        return Maniacrev.loc("textures/gui/frescos/engineer.png");
+    }
+
+    @Override
     public ResourceLocation getSelectionFrescoTexture() {
         return Maniacrev.loc("textures/gui/frescos/engineer_selection.png");
     }

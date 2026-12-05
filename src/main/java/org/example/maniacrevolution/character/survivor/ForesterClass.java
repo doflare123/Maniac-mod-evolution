@@ -18,6 +18,11 @@ public final class ForesterClass extends CharacterClass {
     }
 
     @Override
+    public ResourceLocation getFrescoTexture() {
+        return Maniacrev.loc("textures/gui/frescos/forester.png");
+    }
+
+    @Override
     public ResourceLocation getSelectionFrescoTexture() {
         return Maniacrev.loc("textures/gui/frescos/forester_selection.png");
     }

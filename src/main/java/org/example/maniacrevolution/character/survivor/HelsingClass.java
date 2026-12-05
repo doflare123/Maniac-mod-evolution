@@ -18,6 +18,11 @@ public final class HelsingClass extends CharacterClass {
     }
 
     @Override
+    public ResourceLocation getFrescoTexture() {
+        return Maniacrev.loc("textures/gui/frescos/helsing.png");
+    }
+
+    @Override
     public ResourceLocation getSelectionFrescoTexture() {
         return Maniacrev.loc("textures/gui/frescos/helsing_selection.png");
     }

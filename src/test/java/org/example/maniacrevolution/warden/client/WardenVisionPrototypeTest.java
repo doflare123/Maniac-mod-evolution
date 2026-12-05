@@ -18,6 +18,8 @@ import java.util.List;
 /** Checks the real sampler and timing without constructing Minecraft or an OpenGL context. */
 public final class WardenVisionPrototypeTest {
     public static void main(String[] args) {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
         faceSampling();
         WardenWaterPatternTest.run();
         interactionColours();
@@ -189,11 +191,19 @@ public final class WardenVisionPrototypeTest {
         var warden = org.example.maniacrevolution.character.CharacterRegistry.getClass("warden");
         check(warden != null && warden.getType() == org.example.maniacrevolution.character.CharacterType.MANIAC,
                 "registered Warden maniac");
-        check(warden.getScoreboardId() == 9 && warden.getItems().isEmpty(), "vision-only class ID and no invented equipment");
+        check(warden.getScoreboardId() == 9 && warden.getItems().isEmpty(), "Warden class ID and empty equipment list");
         long sameId = org.example.maniacrevolution.character.CharacterRegistry.getClassesByType(warden.getType())
                 .stream().filter(c -> c.getScoreboardId() == warden.getScoreboardId()).count();
         check(sameId == 1, "Warden scoreboard ID is unique among maniacs");
-        check(warden.getFrescoTexture().toString().equals("minecraft:textures/item/echo_shard.png"), "existing placeholder texture");
+        check(warden.getFrescoTexture().toString().equals("maniacrev:textures/gui/frescos/warden_portrait.png"),
+                "Warden uses the refreshed portrait");
+        for (var character : org.example.maniacrevolution.character.CharacterRegistry.getAllClasses()) {
+            for (var texture : List.of(character.getFrescoTexture(), character.getSelectionFrescoTexture())) {
+                String path = "assets/" + texture.getNamespace() + "/" + texture.getPath();
+                check(WardenVisionPrototypeTest.class.getClassLoader().getResource(path) != null,
+                        "registered character has fresco " + path);
+            }
+        }
         for (boolean test : new boolean[]{false, true})
             for (boolean alive : new boolean[]{false, true})
                 for (boolean survival : new boolean[]{false, true})

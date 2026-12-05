@@ -205,6 +205,7 @@ public class GameManager {
 
     public static void startGame(CommandSourceStack source) {
         if (server == null) return;
+        if (!org.example.maniacrevolution.character.UniqueManiacSelection.validateMatch(server)) return;
         NecromancerResurrection.clearPending(server);
         org.example.maniacrevolution.techies.TechiesManager.resetMatch(server);
         org.example.maniacrevolution.engineer.EngineerManager.resetMatch(server);

@@ -18,6 +18,11 @@ public final class TechiesClass extends CharacterClass {
         addItem("Каска сапёра", "Декоративная каска, не даёт защиты.");
         addItem("Пульт", "ПКМ: одна собственная зелёная, ближайшая к направлению взгляда; работает через стены, также в downed.");
     }
+
+    @Override
+    public ResourceLocation getFrescoTexture() {
+        return Maniacrev.loc("textures/gui/frescos/techies.png");
+    }
     @Override public ResourceLocation getSelectionFrescoTexture() {
         return Maniacrev.loc("textures/gui/frescos/techies_selection.png");
     }

@@ -28,7 +28,6 @@ import org.example.maniacrevolution.scp173.client.Scp173PlayerForm;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -39,37 +38,15 @@ public class CharacterSelectionScreen extends Screen {
     private static final int SLOT_SIZE = 22;
     private static final UUID FALLBACK_PROFILE = new UUID(0L, 0L);
 
-    private static final Map<String, FrescoDimensions> FRESCO_DIMENSIONS = Map.ofEntries(
-            Map.entry("agent", new FrescoDimensions(442, 969)),
-            Map.entry("alchemist", new FrescoDimensions(390, 913)),
-            Map.entry("death", new FrescoDimensions(441, 968)),
-            Map.entry("doctor", new FrescoDimensions(440, 968)),
-            Map.entry("dodepovich", new FrescoDimensions(887, 1774)),
-            Map.entry("freddy_bear", new FrescoDimensions(452, 904)),
-            Map.entry("ghost", new FrescoDimensions(377, 950)),
-            Map.entry("helsing", new FrescoDimensions(1024, 1536)),
-            Map.entry("keeper_of_nightmares", new FrescoDimensions(941, 1672)),
-            Map.entry("mefedronshchik", new FrescoDimensions(442, 972)),
-            Map.entry("necromancer", new FrescoDimensions(436, 910)),
-            Map.entry("plague_doctor", new FrescoDimensions(396, 915)),
-            Map.entry("pudge", new FrescoDimensions(433, 910)),
-            Map.entry("scientist", new FrescoDimensions(445, 906)),
-            Map.entry("shaman", new FrescoDimensions(481, 1126)),
-            Map.entry("ursa", new FrescoDimensions(463, 1126)),
-            Map.entry("warden", new FrescoDimensions(1024, 1536)),
-            Map.entry("scp_173", new FrescoDimensions(1024, 1536)),
-            Map.entry("techies", new FrescoDimensions(1024, 1536)),
-            Map.entry("engineer", new FrescoDimensions(1024, 1536)),
-            Map.entry("forester", new FrescoDimensions(1024, 1536))
-    );
-
-    private static final Map<String, FrescoDimensions> SELECTION_FRESCO_DIMENSIONS = Map.of(
-            "warden", new FrescoDimensions(2172, 724),
-            "scp_173", new FrescoDimensions(2170, 725),
-            "techies", new FrescoDimensions(2172, 724),
-            "helsing", new FrescoDimensions(2172, 724),
-            "forester", new FrescoDimensions(2172, 724),
-            "engineer", new FrescoDimensions(2172, 724)
+    private static final FrescoDimensions PORTRAIT_FRESCO = new FrescoDimensions(640, 960);
+    private static final FrescoDimensions SELECTION_FRESCO = new FrescoDimensions(1200, 400);
+    private static final FrescoDimensions SURVIVOR_PORTRAIT_FRESCO = new FrescoDimensions(1024, 1536);
+    private static final FrescoDimensions SURVIVOR_SELECTION_FRESCO = new FrescoDimensions(2172, 724);
+    private static final Set<String> NEW_SURVIVOR_FRESCO_CHARACTERS = Set.of("helsing", "techies", "forester", "engineer");
+    private static final Set<String> FITTED_FRESCO_CHARACTERS = Set.of(
+            "agent", "alchemist", "death", "doctor", "dodepovich", "freddy_bear", "ghost",
+            "keeper_of_nightmares", "mefedronshchik", "necromancer", "plague_doctor", "pudge",
+            "scientist", "shaman", "ursa", "warden", "scp_173"
     );
 
     private final CharacterType type;
@@ -466,7 +443,8 @@ public class CharacterSelectionScreen extends Screen {
     private void drawCroppedFresco(GuiGraphics graphics, CharacterClass character, Rect destination,
                                    boolean selectionCard) {
         // Dedicated compositions retain their full framing across window sizes.
-        if (SELECTION_FRESCO_DIMENSIONS.containsKey(character.getId())) {
+        if (FITTED_FRESCO_CHARACTERS.contains(character.getId())
+                || NEW_SURVIVOR_FRESCO_CHARACTERS.contains(character.getId())) {
             drawFittedFresco(graphics, character, destination, selectionCard);
             return;
         }
@@ -495,11 +473,13 @@ public class CharacterSelectionScreen extends Screen {
 
     private FrescoDimensions frescoDimensions(CharacterClass character, Rect destination,
                                                boolean selectionCard) {
-        FrescoDimensions portrait = FRESCO_DIMENSIONS.getOrDefault(character.getId(),
-                new FrescoDimensions(destination.width(), destination.height()));
-        return selectionCard
-                ? SELECTION_FRESCO_DIMENSIONS.getOrDefault(character.getId(), portrait)
-                : portrait;
+        if (NEW_SURVIVOR_FRESCO_CHARACTERS.contains(character.getId())) {
+            return selectionCard ? SURVIVOR_SELECTION_FRESCO : SURVIVOR_PORTRAIT_FRESCO;
+        }
+        if (!FITTED_FRESCO_CHARACTERS.contains(character.getId())) {
+            return new FrescoDimensions(destination.width(), destination.height());
+        }
+        return selectionCard ? SELECTION_FRESCO : PORTRAIT_FRESCO;
     }
 
     private void drawFittedFresco(GuiGraphics graphics, CharacterClass character, Rect destination,
@@ -950,11 +930,22 @@ public class CharacterSelectionScreen extends Screen {
 
     private void selectCharacter() {
         CharacterClass selected = selectedCharacter();
-        if (selected == null) {
+        if (selected == null || maniacOccupied(selected)) {
             return;
         }
         ModNetworking.sendToServer(new SelectCharacterPacket(selected.getId()));
         onClose();
+    }
+    private boolean maniacOccupied(CharacterClass selected) {
+        if (selected.getType()!=CharacterType.MANIAC || minecraft==null || minecraft.player==null || minecraft.getConnection()==null) return false;
+        return minecraft.getConnection().getOnlinePlayers().stream().anyMatch(p->!p.getProfile().getId().equals(minecraft.player.getUUID())
+                && p.getGameMode()!=net.minecraft.world.level.GameType.SPECTATOR && p.getTeam()!=null && "maniac".equals(p.getTeam().getName())
+                && ClientKeeperFormData.getManiacClass(p.getProfile().getId())==selected.getScoreboardId());
+    }
+    @Override public void tick() {
+        super.tick();
+        if(selectButton!=null){var selected=selectedCharacter();boolean occupied=selected!=null&&maniacOccupied(selected);
+            selectButton.active=selected!=null&&!occupied;selectButton.setMessage(Component.literal(occupied?"МАНЬЯК УЖЕ ЗАНЯТ":"ВЫБРАТЬ ПЕРСОНАЖА"));}
     }
 
     @Override
