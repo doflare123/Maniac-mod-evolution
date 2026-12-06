@@ -12,10 +12,4 @@ public final class EngineerClientEvents {
     @SubscribeEvent public static void blocks(EntityRenderersEvent.RegisterRenderers e) {
         e.registerBlockEntityRenderer(org.example.maniacrevolution.block.entity.ModBlockEntities.ENGINEER_DEVICE.get(), context -> new EngineerDeviceRenderer());
     }
-    @SubscribeEvent public static void creative(net.minecraftforge.event.BuildCreativeModeTabContentsEvent e) {
-        if (e.getTabKey() == net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES) {
-            e.accept(org.example.maniacrevolution.ModItems.ENGINEER_TABLET); e.accept(org.example.maniacrevolution.ModItems.ENGINEER_REMOTE);
-            e.accept(org.example.maniacrevolution.ModItems.ENGINEER_BARRICADE); e.accept(org.example.maniacrevolution.ModItems.ENGINEER_PANEL); e.accept(org.example.maniacrevolution.ModItems.ENGINEER_SCRAP);
-        }
-    }
 }

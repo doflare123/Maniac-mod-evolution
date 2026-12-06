@@ -94,6 +94,7 @@ public class Maniacrev {
         // ========== РЕГИСТРАЦИЯ ВСЕХ DEFERRED REGISTERS ==========
         SOUNDS.register(modEventBus);
         ModItems.register(modEventBus);
+        ModCreativeTabs.register(modEventBus);
         ModBlocks.register(modEventBus);
         ModEntities.ENTITIES.register(modEventBus);
         ModEffects.MOB_EFFECTS.register(modEventBus);
