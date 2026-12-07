@@ -1,10 +1,11 @@
 -- MariaDB. Select the minecraft database in the vseBD instance.
--- Requires stats_v2_2026_10.sql and stats_v3_mod_version.sql. Apply manually before deploying the new receiver.
+-- Requires stats_v2_2026_10.sql and stats_v3_mod_version.sql. Apply manually to enable the reports.
 -- Run with the SQL client using UTF-8. Existing match rows retain NULL for stamina.
 SET NAMES utf8mb4;
 
 ALTER TABLE mr_stats_players
-  ADD COLUMN IF NOT EXISTS stamina_metrics JSON NULL AFTER metrics;
+  ADD COLUMN IF NOT EXISTS stamina_metrics LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin
+    GENERATED ALWAYS AS (JSON_EXTRACT(metrics, '$.stamina')) VIRTUAL AFTER metrics;
 
 INSERT INTO mr_stats_catalog(kind, code, name, team) VALUES
   ('class', 'helsing', 'Хельсинг', 'survivor'),

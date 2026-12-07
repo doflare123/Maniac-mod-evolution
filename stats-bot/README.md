@@ -2,11 +2,12 @@
 
 Hidden HTTPS receiver used by the Markov bot. No Telegram commands, messages or chat listeners are added.
 
-Deploy `receiver.mjs`, `database.mjs`, `validation.mjs`, `catalog-v2.json`, the `migrations` directory,
-`receiver-cert.pem`, `receiver-key.pem` and `private.json` in `/home/container/maniacrev-stats`.
+Deploy `receiver.mjs`, `database.mjs`, `validation.mjs`, `receiver-cert.pem`, `receiver-key.pem`
+and `private.json` in `/home/container/maniacrev-stats`.
 The existing container already supplies `mysql2`. In `startMarkovBot()` call
 `void startStatsReceiver()` after importing it from `./maniacrev-stats/receiver.mjs`.
-Listener/database failures do not stop Telegram polling. The receiver applies schema versions 2 and 3 at startup.
+Listener/database failures do not stop Telegram polling. At startup the receiver checks for schema
+version 3 with a read-only query. Initialize a fresh database separately with `db-check.mjs --migrate`.
 Keep the private config and TLS key outside Git; never put database credentials in the mod.
 
 The HTTPS endpoint is `https://5.83.140.208:25912/v1/matches`. The mod checks the receiver's SHA-256
@@ -34,7 +35,10 @@ Total team counts remain aggregated; packets contain no player names, player UUI
 
 ## Data and overhead
 
-### Statistics/balance build version
+### Mod and balance build versions
+
+`mod_version=1.3` sets the Forge mod version. The receiver stores the value sent as `modVersion`
+in `mr_stats_matches.mod_version`.
 
 Set `mod_stats_version=1` in `gradle.properties`, or build with
 `./gradlew.bat jar -Pmod_stats_version=balance-2`. Increase this label after balance changes.
@@ -84,11 +88,11 @@ new stable codes and their version metadata. Adding a gameplay entity does not r
 Historical `ref_perks`/`ref_classes` codes are also imported into the v2 catalog.
 
 Apply `migrations/stats_v4_stamina_2026_12.sql` manually to `minecraft` in the `vseBD` MariaDB
-instance when the rollout is approved. Verify schema versions 2 and 3 in `mr_stats_schema` first,
-then verify version 4, `mr_stats_players.stamina_metrics` and both stamina views. Deploy the updated
-receiver after applying v4 and roll out the new mod after updating the receiver. The receiver accepts
-old v2 packets, and those player rows retain SQL `NULL` for `stamina_metrics`. The catalog now also
-includes Helsing, Techies, Forester, Engineer, Warden, SCP-173 and the Dash perk.
+instance when the reports are needed. Verify schema versions 2 and 3 in `mr_stats_schema` first,
+then verify version 4, `mr_stats_players.stamina_metrics` and both stamina views. The receiver accepts
+both old v2 packets and packets from mod 1.3 on schema 3. It saves the new data under `metrics.stamina`.
+The generated column exposes those readings as soon as v4 is applied, including readings from
+matches reported before the migration. Older player rows show SQL `NULL` in `stamina_metrics`.
 
 The new mod records movement stamina on eligible server ticks and saves the observed starting and
 ending levels in the snapshots when the movement pool is active. The movement report shows actual
