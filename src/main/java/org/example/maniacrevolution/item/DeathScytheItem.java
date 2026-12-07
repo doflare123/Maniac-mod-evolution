@@ -26,6 +26,7 @@ import org.example.maniacrevolution.client.ClientAbilityData;
 import org.example.maniacrevolution.item.armor.IActivatableArmor;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.DeathTeleportWarningPacket;
+import org.example.maniacrevolution.network.packets.SyncAbilityCooldownPacket;
 import org.example.maniacrevolution.util.ManaUtil;
 import org.example.maniacrevolution.downed.DownedCapability;
 import org.example.maniacrevolution.downed.DownedData;
@@ -37,13 +38,14 @@ import java.util.*;
 /**
  * Коса Смерти (с интеграцией BetterCombat)
  * - Двуручное оружие (через BetterCombat attributes)
- * - Телепортация к случайному выжившему (ПКМ, 30с кд)
+ * - Телепортация к случайному выжившему (ПКМ)
  * - Урон: 4.0 (2 сердца) - настраивается в BetterCombat
  * - Эффект "Гонка со смертью" применяется через DeathEventHandler
  */
 @Mod.EventBusSubscriber(modid = Maniacrev.MODID)
 public class DeathScytheItem extends SwordItem implements IItemWithAbility {
 
+    public static final int TELEPORT_COOLDOWN_SECONDS = 70;
     private static final float MANA_COST = 7.0f;
     // Кулдауны телепортации для каждого игрока
     private static final Map<UUID, Long> teleportCooldowns = new HashMap<>();
@@ -56,7 +58,7 @@ public class DeathScytheItem extends SwordItem implements IItemWithAbility {
     private static final Map<UUID, PendingTeleport> pendingTeleports = new HashMap<>();
     /** 4.25 s death_embrace + 1.4 s release from bone_arms.animation.json. */
     public static final int TELEPORT_WINDUP_TICKS = 113;
-    private static final long TELEPORT_COOLDOWN = 60000; // 30 секунд
+    private static final long TELEPORT_COOLDOWN = TELEPORT_COOLDOWN_SECONDS * 1000L;
 
     // Базовый урон (BetterCombat переопределит через JSON)
     private static final int SCYTHE_DAMAGE = -2;
@@ -135,6 +137,8 @@ public class DeathScytheItem extends SwordItem implements IItemWithAbility {
 
         // Записываем время использования
         teleportCooldowns.put(death.getUUID(), currentTime);
+        ModNetworking.sendToPlayer(new SyncAbilityCooldownPacket(
+                this, TELEPORT_COOLDOWN_SECONDS, TELEPORT_COOLDOWN_SECONDS, 0), death);
 
         // Звуковые эффекты
         death.level().playSound(null, startPos.x, startPos.y, startPos.z,
@@ -391,7 +395,7 @@ public class DeathScytheItem extends SwordItem implements IItemWithAbility {
 
     @Override
     public int getMaxCooldownSeconds() {
-        return 30; // 30 секунд
+        return TELEPORT_COOLDOWN_SECONDS;
     }
 
     @Override

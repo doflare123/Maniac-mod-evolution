@@ -25,9 +25,10 @@ import java.util.Map;
 import java.util.UUID;
 
 public class HookItem extends SwordItem implements IItemWithAbility {
+    public static final int COOLDOWN_SECONDS = 25;
 
     private static final float MANA_COST = 5.0f;
-    private static final int COOLDOWN_TICKS = 20 * 20; // 20 секунд
+    private static final int COOLDOWN_TICKS = COOLDOWN_SECONDS * 20;
     private static final int DAMAGE = 0;
     private static final float SPEED = -2.4F;
 

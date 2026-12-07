@@ -136,7 +136,7 @@
   "perk.maniacrev.magic_kick.name": "Magic Kick",
 
   "perk.maniacrev.catch_mistakes.name": "Caught Red-Handed",
-  "perk.maniacrev.catch_mistakes.desc": "When a survivor misses a QTE, highlights them for %d sec. only for you. CD: %d sec.",
+  "perk.maniacrev.catch_mistakes.desc": "When a survivor misses a QTE, highlights them for %s sec. only for you. CD: %s sec.",
 
   "perk.maniacrev.computer_breaker.name": "Computer Breaker",
   "perk.maniacrev.computer_breaker.desc": "Removes %d%% progress from the most charged computer. CD: %d sec. Cost: %d mana.",
@@ -853,7 +853,7 @@
   "character.maniacrev.doctor.feature.0.name": "Big Brother",
   "character.maniacrev.doctor.feature.0.description": "Can monitor the remaining health of other survivors.",
   "character.maniacrev.doctor.feature.1.name": "Thanks, Doc",
-  "character.maniacrev.doctor.feature.1.description": "Can redirect the next incoming attack to a nearby ally during the ability window.",
+  "character.maniacrev.doctor.feature.1.description": "While the medical mask is active, the Doctor shares incoming damage with the nearest ally.",
   "character.maniacrev.doctor.item.0.name": "Bandages",
   "character.maniacrev.doctor.item.0.description": "Consumable healing supplies.",
   "character.maniacrev.doctor.item.1.name": "Medical Tablet",

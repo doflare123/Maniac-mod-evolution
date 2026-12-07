@@ -2,6 +2,7 @@ package org.example.maniacrevolution.character.maniac;
 
 import org.example.maniacrevolution.character.CharacterClass;
 import org.example.maniacrevolution.character.CharacterType;
+import org.example.maniacrevolution.item.HookItem;
 
 public class PudgeClass extends CharacterClass {
     public PudgeClass() {
@@ -14,7 +15,8 @@ public class PudgeClass extends CharacterClass {
         addTag("Контроль");
 
         // Особенности
-        addFeature("Бросок хука", "[Активка КД 20] Бросает свой хук вперёд, и притягивает попавшее на него существо");
+        addFeature("Бросок хука", "[Активка КД " + HookItem.COOLDOWN_SECONDS
+                + "] Бросает хук вперёд и притягивает задетое существо.");
         addFeature("Свежее мясо", "Убийство дают ему +2 к максимальному здоровью");
 
         // Предметы

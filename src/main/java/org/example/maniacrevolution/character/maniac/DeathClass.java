@@ -2,6 +2,7 @@ package org.example.maniacrevolution.character.maniac;
 
 import org.example.maniacrevolution.character.CharacterClass;
 import org.example.maniacrevolution.character.CharacterType;
+import org.example.maniacrevolution.item.DeathScytheItem;
 
 public class DeathClass extends CharacterClass {
 
@@ -18,7 +19,8 @@ public class DeathClass extends CharacterClass {
 
         // Особенности
         addFeature("Рабочие будни", "Видит в радиусе 7 блоков выживших, которые имеют меньше 10 хп");
-        addFeature("Судный час", "[Активная КД 50] Может телепортироваться к случайному выжившему");
+        addFeature("Судный час", "[Активная КД " + DeathScytheItem.TELEPORT_COOLDOWN_SECONDS
+                + "] Телепортируется к случайному выжившему.");
         addFeature("Смертельная гонка", "Каждое убийство усиливает урон на 2");
 
         // Предметы

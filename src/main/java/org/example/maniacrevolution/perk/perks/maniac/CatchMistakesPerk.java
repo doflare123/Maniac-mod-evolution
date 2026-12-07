@@ -15,7 +15,7 @@ public class CatchMistakesPerk extends Perk {
 
     // ── Настройки ─────────────────────────────────────────────────────────
     private static final int GLOW_DURATION_TICKS = 100; // 5 секунд
-    private static final int COOLDOWN_SECONDS     = 30;
+    private static final int COOLDOWN_SECONDS     = 40;
 
     // Маньяки с готовым перком (не на кулдауне)
     private static final Map<UUID, CatchMistakesPerk> readyPlayers = new HashMap<>();

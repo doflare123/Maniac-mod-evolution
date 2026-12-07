@@ -11,10 +11,10 @@ import org.example.maniacrevolution.sbersprout.SberSproutManager;
 /** СберРосток — перенос части лично внесённого прогресса между компьютерами. */
 public final class SberSproutPerk extends Perk {
     public static final String ID = "sber_sprout";
-    public static final int PRESERVED_PROGRESS_PERCENT = 75;
+    public static final int PRESERVED_PROGRESS_PERCENT = 85;
     public static final int EXTRACTION_MANA_COST = 5;
-    public static final int PLANTING_MANA_COST = 5;
-    public static final int MINIMUM_EXTRACTION_PERCENT = 1;
+    public static final int PLANTING_MANA_COST = 3;
+    public static final float MINIMUM_EXTRACTION_PERCENT = 0.5F;
     public static final int DISPLAY_DECIMAL_PLACES = 2;
     public static final int ROUNDING_FACTOR = 100;
     public static final int TICKS_PER_SECOND = 20;

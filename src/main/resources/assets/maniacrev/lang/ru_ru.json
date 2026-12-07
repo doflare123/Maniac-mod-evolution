@@ -138,7 +138,7 @@
   "perk.maniacrev.magic_kick.name": "Волшебный пендель",
 
   "perk.maniacrev.catch_mistakes.name": "Прогрел новичка",
-  "perk.maniacrev.catch_mistakes.desc": "При промахе выжившего в QTE подсвечивает его на %d сек. только для тебя. КД: %d сек.",
+  "perk.maniacrev.catch_mistakes.desc": "При промахе выжившего в QTE подсвечивает его на %s сек. только для тебя. КД: %s сек.",
 
   "perk.maniacrev.computer_breaker.name": "Компьютер раскрафтер",
   "perk.maniacrev.computer_breaker.desc": "Отнимает %d%% прогресса у самого заряженного компьютера. КД: %d сек. Стоимость: %d маны.",
@@ -853,7 +853,7 @@
   "character.maniacrev.doctor.feature.0.name": "Большой брат",
   "character.maniacrev.doctor.feature.0.description": "Может следить за оставшимся здоровьем других выживших.",
   "character.maniacrev.doctor.feature.1.name": "Спасибо, доктор",
-  "character.maniacrev.doctor.feature.1.description": "Может перенаправить следующую входящую атаку на ближайшего союзника во время действия способности.",
+  "character.maniacrev.doctor.feature.1.description": "Пока действует медицинская маска, доктор делит входящий урон с ближайшим союзником.",
   "character.maniacrev.doctor.item.0.name": "Бинты",
   "character.maniacrev.doctor.item.0.description": "Расходуемые средства лечения.",
   "character.maniacrev.doctor.item.1.name": "Медицинский планшет",

@@ -31,8 +31,8 @@ public class MedicalMaskItem extends ArmorItem implements IActivatableArmor, ITi
     private static final MedicalMaskMaterial MATERIAL = new MedicalMaskMaterial();
 
     // Параметры способности
-    private static final float MANA_COST = 30.0f;
-    private static final int DURATION_TICKS = 20 * 15; // 15 секунд
+    private static final float MANA_COST = 20.0f;
+    private static final int DURATION_TICKS = 20 * 20; // 20 секунд
     private static final int COOLDOWN_TICKS = 20 * 60; // 60 секунд
 
     // ИСПРАВЛЕНО: Используем timestamp вместо тиков
