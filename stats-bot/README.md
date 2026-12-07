@@ -6,7 +6,7 @@ Deploy `receiver.mjs`, `database.mjs`, `validation.mjs`, `catalog-v2.json`, the 
 `receiver-cert.pem`, `receiver-key.pem` and `private.json` in `/home/container/maniacrev-stats`.
 The existing container already supplies `mysql2`. In `startMarkovBot()` call
 `void startStatsReceiver()` after importing it from `./maniacrev-stats/receiver.mjs`.
-Listener/database failures do not stop Telegram polling. The receiver applies additive migrations at startup.
+Listener/database failures do not stop Telegram polling. The receiver applies schema versions 2 and 3 at startup.
 Keep the private config and TLS key outside Git; never put database credentials in the mod.
 
 The HTTPS endpoint is `https://5.83.140.208:25912/v1/matches`. The mod checks the receiver's SHA-256
@@ -79,9 +79,24 @@ players only; it does not scan world entities, chunks or full registries each ti
 ## Database and migration
 
 `migrations/stats_v2_2026_10.sql` creates `mr_stats_*` tables and views without changing any legacy table.
-`catalog-v2.json` seeds the current 44 perks and 15 classes; runtime submissions automatically register
+`catalog-v2.json` seeds perk and class codes; runtime submissions automatically register
 new stable codes and their version metadata. Adding a gameplay entity does not require another SQL ID map.
 Historical `ref_perks`/`ref_classes` codes are also imported into the v2 catalog.
+
+Apply `migrations/stats_v4_stamina_2026_12.sql` manually to `minecraft` in the `vseBD` MariaDB
+instance when the rollout is approved. Verify schema versions 2 and 3 in `mr_stats_schema` first,
+then verify version 4, `mr_stats_players.stamina_metrics` and both stamina views. Deploy the updated
+receiver after applying v4 and roll out the new mod after updating the receiver. The receiver accepts
+old v2 packets, and those player rows retain SQL `NULL` for `stamina_metrics`. The catalog now also
+includes Helsing, Techies, Forester, Engineer, Warden, SCP-173 and the Dash perk.
+
+The new mod records movement stamina on eligible server ticks and saves the observed starting and
+ending levels in the snapshots when the movement pool is active. The movement report shows actual
+points spent on sprint, jump and dash, points recovered moving and stationary, full depletions,
+dash pause ticks and attacks the dash canceled. The Warden report uses the class-specific pool
+and shows boost ticks, points spent and restored, ticks spent waiting for recovery, and depletions.
+Both views group eligible matches by class, team, match type, mod version and balance version.
+Mean remaining points are weighted by observed server ticks.
 
 Old matches stay in `games`/`duel_games`; they cannot acquire per-player detail retroactively and are not
 silently mixed into v2 balance views. Use old queries for legacy history and `mr_stats_class_balance` /

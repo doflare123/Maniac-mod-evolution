@@ -14,6 +14,7 @@ import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.StaminaSyncPacket;
+import org.example.maniacrevolution.stats.StatsManager;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -37,8 +38,7 @@ public final class StaminaManager {
         int lastSync;
 
         State(ServerPlayer player) {
-            var data = player.getPersistentData();
-            stamina = new Stamina(data.contains(SAVE_KEY, Tag.TAG_INT) ? data.getInt(SAVE_KEY) : Stamina.MAX);
+            stamina = new Stamina(savedAmount(player));
             lastPosition = player.position();
         }
     }
@@ -55,7 +55,16 @@ public final class StaminaManager {
 
     public static boolean tryJump(ServerPlayer player) {
         if (!StaminaMovement.usesStamina(player)) return true;
-        return !DashMovement.isMoving(player) && spend(player, Stamina.CELL);
+        return !DashMovement.isMoving(player) && spend(player, Stamina.CELL, false);
+    }
+
+    static boolean tryDash(ServerPlayer player) {
+        return spend(player, DashMovement.COST, true);
+    }
+
+    public static int amount(ServerPlayer player) {
+        State state = STATES.get(player);
+        return state == null ? savedAmount(player) : state.stamina.amount();
     }
 
     public static boolean has(ServerPlayer player, int points) {
@@ -66,7 +75,7 @@ public final class StaminaManager {
         sync(player, state(player), true);
     }
 
-    public static boolean spend(ServerPlayer player, int points) {
+    private static boolean spend(ServerPlayer player, int points, boolean dash) {
         State state = state(player);
         if (!state.stamina.spend(points)) {
             if (points > 0) sync(player, state, true);
@@ -74,6 +83,7 @@ public final class StaminaManager {
         }
         store(player, state);
         sync(player, state, false);
+        StatsManager.movementStaminaSpend(player, points, state.stamina.amount(), dash);
         return true;
     }
 
@@ -96,12 +106,14 @@ public final class StaminaManager {
         state.lastPosition = position;
         int previous = state.stamina.amount();
         if (StaminaMovement.usesStamina(player)) {
-            if (!DashMovement.isMoving(player)) {
+            boolean dashing = DashMovement.isMoving(player);
+            if (!dashing) {
                 boolean sprinting = player.isSprinting() && !player.isCrouching() && previous > 0;
                 state.stamina.tick(sprinting, player.onGround(), stationary);
             }
             if (player.isSprinting() && (state.stamina.amount() == 0 || previous == 0)) player.setSprinting(false);
             if (previous != state.stamina.amount()) store(player, state);
+            StatsManager.movementStaminaTick(player, previous, state.stamina.amount(), stationary, dashing);
         }
         updateSprintSpeed(player);
         int amount = state.stamina.amount();
@@ -138,6 +150,12 @@ public final class StaminaManager {
 
     private static State state(ServerPlayer player) {
         return STATES.computeIfAbsent(player, State::new);
+    }
+
+    private static int savedAmount(ServerPlayer player) {
+        var data = player.getPersistentData();
+        if (!data.contains(SAVE_KEY, Tag.TAG_INT)) return Stamina.MAX;
+        return Math.max(0, Math.min(Stamina.MAX, data.getInt(SAVE_KEY)));
     }
 
     private static void store(ServerPlayer player, State state) {

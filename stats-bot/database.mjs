@@ -65,10 +65,13 @@ export async function storeMatch(pool, validated, sender, body) {
         ON DUPLICATE KEY UPDATE mod_version=VALUES(mod_version)`,[rows[0].id,p.modVersion,c.name,json(c.metadata)]);
     }
     for (const player of p.players) {
+      const values=[gameId,player.key,player.team,ids.get('class:'+player.start.classCode),player.lateJoin,player.disconnected,
+        json(player.start),json(player.end),json(player.metrics),json(player.vanillaDelta),json(player.damageTypes),json(player.itemsUsed)];
+      const staminaColumn=player.stamina ? ',stamina_metrics' : '';
+      if (player.stamina) values.push(json(player.stamina));
       await conn.execute(`INSERT INTO mr_stats_players
-        (match_id,player_key,team,class_id,late_join,disconnected,start_snapshot,end_snapshot,metrics,vanilla_delta,damage_types,items_used)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,[gameId,player.key,player.team,ids.get('class:'+player.start.classCode),player.lateJoin,player.disconnected,
-        json(player.start),json(player.end),json(player.metrics),json(player.vanillaDelta),json(player.damageTypes),json(player.itemsUsed)]);
+        (match_id,player_key,team,class_id,late_join,disconnected,start_snapshot,end_snapshot,metrics,vanilla_delta,damage_types,items_used${staminaColumn})
+        VALUES (${values.map(()=>'?').join(',')})`,values);
       for (const code of new Set([...player.start.perks,...Object.keys(player.perkCounters)])) {
         await conn.execute('INSERT INTO mr_stats_player_perks(match_id,player_key,slot,perk_id,selected_at_start,counters) VALUES (?,?,?,?,?,?)',
           [gameId,player.key,player.start.perks.indexOf(code),ids.get('perk:'+code),player.start.perks.includes(code),json(player.perkCounters[code]??{})]);

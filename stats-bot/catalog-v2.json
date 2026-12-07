@@ -1,6 +1,7 @@
 [
   {"kind":"perk","code":"bigmoney","name":"большие деньги - большие яйца","team":"all"},
   {"kind":"perk","code":"color_roulette","name":"Кручу-верчу, цвет получить хочу","team":"all"},
+  {"kind":"perk","code":"dash","name":"Кувырок","team":"all"},
   {"kind":"perk","code":"fear_wave","name":"Волна ужаса","team":"all"},
   {"kind":"perk","code":"football_fan","name":"Футбольный фанат","team":"all"},
   {"kind":"perk","code":"gto_medal","name":"Золотая медаль ГТО","team":"all"},
@@ -50,12 +51,18 @@
   {"kind":"class","code":"keeper_of_nightmares","name":"Хранитель кошмаров","team":"maniac"},
   {"kind":"class","code":"plague_doctor","name":"Чумной доктор","team":"maniac"},
   {"kind":"class","code":"pudge","name":"Мясник","team":"maniac"},
+  {"kind":"class","code":"scp_173","name":"SCP-173","team":"maniac"},
   {"kind":"class","code":"ursa","name":"Урса","team":"maniac"},
+  {"kind":"class","code":"warden","name":"Варден","team":"maniac"},
   {"kind":"class","code":"alchemist","name":"Алхимик","team":"survivor"},
   {"kind":"class","code":"doctor","name":"Доктор","team":"survivor"},
   {"kind":"class","code":"dodepovich","name":"Никита Додепович","team":"survivor"},
+  {"kind":"class","code":"engineer","name":"Инженер","team":"survivor"},
+  {"kind":"class","code":"forester","name":"Лесничий","team":"survivor"},
+  {"kind":"class","code":"helsing","name":"Хельсинг","team":"survivor"},
   {"kind":"class","code":"mefedronshchik","name":"Мефедронщик","team":"survivor"},
   {"kind":"class","code":"necromancer","name":"Некромант","team":"survivor"},
   {"kind":"class","code":"scientist","name":"Учёный","team":"survivor"},
-  {"kind":"class","code":"shaman","name":"Шаман","team":"survivor"}
+  {"kind":"class","code":"shaman","name":"Шаман","team":"survivor"},
+  {"kind":"class","code":"techies","name":"Течис","team":"survivor"}
 ]

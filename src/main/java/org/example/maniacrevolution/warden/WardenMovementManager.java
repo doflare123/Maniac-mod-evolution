@@ -19,6 +19,7 @@ import org.example.maniacrevolution.effect.ModEffects;
 import org.example.maniacrevolution.event.PenaltySlotManager;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.WardenStaminaPacket;
+import org.example.maniacrevolution.stats.StatsManager;
 import java.util.*;
 
 @Mod.EventBusSubscriber(modid = Maniacrev.MODID)
@@ -69,7 +70,11 @@ public final class WardenMovementManager {
                 && !player.isInWaterOrBubble() && !player.isInLava() && !player.onClimbable() && !player.isFallFlying();
         double moved = player.position().subtract(session.position).horizontalDistanceSqr();
         session.position = player.position();
+        int previousAmount = session.stamina.amount();
+        int previousDelay = session.stamina.delay();
         session.stamina.tick(sprint, moved > 1.0E-6 && moved < 4);
+        StatsManager.wardenStaminaTick(player, previousAmount, session.stamina.amount(),
+                session.stamina.boosting(), session.stamina.delay() < previousDelay);
         setPace(player, session.stamina.boosting());
         compensateSprint(player);
         ModNetworking.sendToPlayer(new WardenStaminaPacket(player.level().dimension().location(), player.level().getGameTime(),

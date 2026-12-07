@@ -25,6 +25,7 @@ import org.example.maniacrevolution.event.PenaltySlotManager;
 import org.example.maniacrevolution.helsing.HelsingManager;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.DashStartedPacket;
+import org.example.maniacrevolution.stats.StatsManager;
 
 import java.util.HashMap;
 import java.util.List;
@@ -77,7 +78,7 @@ public final class DashMovement {
     }
 
     public static void start(ServerPlayer player) {
-        if (!canStart(player) || !StaminaManager.spend(player, COST)) return;
+        if (!canStart(player) || !StaminaManager.tryDash(player)) return;
         clear(player);
         long now = player.level().getGameTime();
         Dash dash = new Dash(Vec3.directionFromRotation(0, player.getYRot()), now);
@@ -157,6 +158,7 @@ public final class DashMovement {
                 && !source.is(DamageTypeTags.IS_EXPLOSION) && !source.is(DamageTypeTags.NO_IMPACT);
         if (direct == null || source.getEntity() == player || (!directAttack && !source.is(DamageTypeTags.IS_PROJECTILE))) return;
         event.setCanceled(true);
+        StatsManager.dashDodgedAttack(player);
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.PLAYER_ATTACK_NODAMAGE, SoundSource.PLAYERS, 0.8f, 1.4f);
     }

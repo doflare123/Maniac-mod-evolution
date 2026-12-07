@@ -42,3 +42,19 @@ test('stats build labels are independent and legacy packets remain accepted',()=
     p.modStatsVersion=invalid; assert.throws(()=>validatePacket(p));
   }
 });
+
+test('stamina measures the movement and Warden pools independently',()=> {
+  const p=packet();
+  const movement={tracked_ticks:100,points_sum:20000,sprint_ticks:1,sprint_spent_points:2,
+    stationary_recovered_points:1,moving_recovered_points:0,depletions:0,jumps:1,jump_spent_points:100,
+    dashes:1,dash_spent_points:200,dash_ticks:6,attacks_dodged:1};
+  const warden={tracked_ticks:100,points_sum:14850,boost_ticks:99,spent_points:300,recovered_points:0,
+    recovery_delay_ticks:0,depletions:1};
+  p.players[0].stamina={movement};
+  p.players[1].stamina={movement,warden};
+  assert.deepEqual(validatePacket(p).packet.players[1].stamina,{movement,warden});
+  for (const invalid of [{},null,{movement:{}},{other:movement},{movement:{...movement,sprint_ticks:0.5}}]) {
+    p.players[0].stamina=invalid;
+    assert.throws(()=>validatePacket(p),/invalid stamina/);
+  }
+});

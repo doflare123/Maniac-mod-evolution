@@ -1,6 +1,11 @@
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const codePattern = /^[a-z0-9_.:-]{1,96}$/;
 const playerPattern = /^p[1-9][0-9]{0,3}$/;
+const staminaFields = {
+  movement: ['tracked_ticks','points_sum','sprint_ticks','sprint_spent_points','stationary_recovered_points',
+    'moving_recovered_points','depletions','jumps','jump_spent_points','dashes','dash_spent_points','dash_ticks','attacks_dodged'],
+  warden: ['tracked_ticks','points_sum','boost_ticks','spent_points','recovered_points','recovery_delay_ticks','depletions']
+};
 export class InputError extends Error { constructor(message, status=422) { super(message); this.status=status; } }
 function check(condition, message) { if (!condition) throw new InputError(message); }
 function object(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
@@ -9,6 +14,15 @@ function number(value, max=1e12) { return typeof value === 'number' && Number.is
 function counters(value) {
   check(object(value) && Object.keys(value).length <= 96, 'invalid counters');
   for (const [key, n] of Object.entries(value)) check(code(key) && number(n), 'invalid counter');
+}
+function stamina(value) {
+  check(object(value) && Object.keys(value).length > 0, 'invalid stamina metrics');
+  for (const [pool, metrics] of Object.entries(value)) {
+    check(Object.hasOwn(staminaFields,pool) && object(metrics), 'invalid stamina pool');
+    const fields=staminaFields[pool];
+    check(Object.keys(metrics).length === fields.length
+      && fields.every(key=>Number.isSafeInteger(metrics[key]) && number(metrics[key])), 'invalid stamina counters');
+  }
 }
 function snapshot(value, initial) {
   check(object(value), 'invalid snapshot');
@@ -60,6 +74,7 @@ export function validatePacket(p) {
     snapshot(player.start, true); snapshot(player.end, false);
     check(new Set(player.start.perks).size === player.start.perks.length, 'duplicate selected perk');
     for (const field of ['metrics','vanillaDelta','damageTypes','itemsUsed']) counters(player[field]);
+    if (player.stamina !== undefined) stamina(player.stamina);
     check(object(player.perkCounters) && Object.keys(player.perkCounters).length <= 64, 'invalid perk counters');
     for (const [perk, counts] of Object.entries(player.perkCounters)) { check(code(perk),'invalid perk'); counters(counts); }
     // Identity is deliberately match-local. Reject accidental names, UUIDs and chat data.

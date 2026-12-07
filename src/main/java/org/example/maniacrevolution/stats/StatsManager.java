@@ -24,6 +24,9 @@ import org.example.maniacrevolution.mana.ManaProvider;
 import org.example.maniacrevolution.map.MapRegistry;
 import org.example.maniacrevolution.perk.PerkRegistry;
 import org.example.maniacrevolution.settings.GameSettings;
+import org.example.maniacrevolution.stamina.Stamina;
+import org.example.maniacrevolution.stamina.StaminaManager;
+import org.example.maniacrevolution.stamina.StaminaMovement;
 
 import java.time.Instant;
 import java.util.*;
@@ -138,6 +141,22 @@ public final class StatsManager {
     }
     public static void count(ServerPlayer player, String metric, double value) {
         Participant p = participant(player); if (p != null) p.metrics.add(metric, value);
+    }
+    public static void movementStaminaTick(ServerPlayer player, int before, int after, boolean stationary, boolean dashing) {
+        Participant p = participant(player);
+        if (p != null) p.stamina.movementTick(before, after, stationary, dashing);
+    }
+    public static void movementStaminaSpend(ServerPlayer player, int points, int remaining, boolean dash) {
+        Participant p = participant(player);
+        if (p != null) p.stamina.movementSpend(points, remaining, dash);
+    }
+    public static void dashDodgedAttack(ServerPlayer player) {
+        Participant p = participant(player);
+        if (p != null) p.stamina.dodgeAttack();
+    }
+    public static void wardenStaminaTick(ServerPlayer player, int before, int after, boolean boosting, boolean recoveryDelayed) {
+        Participant p = participant(player);
+        if (p != null) p.stamina.wardenTick(before, after, boosting, recoveryDelayed);
     }
     public static void perk(ServerPlayer player, String id, String outcome) {
         Participant p = participant(player); if (p == null) return;
@@ -280,6 +299,8 @@ public final class StatsManager {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("key", p.key); row.put("team", p.team); row.put("lateJoin", p.lateJoin); row.put("disconnected", p.disconnected);
             row.put("start", p.start); row.put("end", p.end); row.put("metrics", p.metrics.snapshot());
+            var stamina = p.stamina.snapshot();
+            if (!stamina.isEmpty()) row.put("stamina", stamina);
             row.put("vanillaDelta", p.delta); row.put("damageTypes", p.damageTypes.snapshot()); row.put("itemsUsed", p.items.snapshot());
             Map<String, Object> perks = new LinkedHashMap<>(); p.perks.forEach((id, counters) -> perks.put(id, counters.snapshot()));
             row.put("perkCounters", perks); players.add(row);
@@ -316,6 +337,10 @@ public final class StatsManager {
         for (ItemStack stack : player.getArmorSlots()) equipment.add(item(stack));
         equipment.add(item(player.getMainHandItem())); equipment.add(item(player.getOffhandItem())); out.put("equipment", equipment);
         player.getCapability(ManaProvider.MANA).ifPresent(mana -> { out.put("mana", mana.getMana()); out.put("maxMana", mana.getMaxMana()); });
+        if (StaminaMovement.usesStamina(player)) {
+            out.put("staminaPoints", StaminaManager.amount(player));
+            out.put("maxStaminaPoints", Stamina.MAX);
+        }
         return out;
     }
     private static Map<String, Object> item(ItemStack stack) {
@@ -371,6 +396,7 @@ public final class StatsManager {
         String key, team, dimension; Vec3 position; boolean disconnected, lateJoin;
         Map<String, Object> start, end = Map.of(); Map<String, Integer> baseline, delta = Map.of();
         final StatsMetrics metrics = new StatsMetrics(), damageTypes = new StatsMetrics(), items = new StatsMetrics();
+        final StaminaStats stamina = new StaminaStats();
         final Map<String, StatsMetrics> perks = new LinkedHashMap<>();
     }
     private StatsManager() {}
