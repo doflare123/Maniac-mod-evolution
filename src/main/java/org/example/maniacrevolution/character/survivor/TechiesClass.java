@@ -1,6 +1,7 @@
 package org.example.maniacrevolution.character.survivor;
 
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.chat.Component;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.character.CharacterClass;
 import org.example.maniacrevolution.character.CharacterType;
@@ -26,5 +27,7 @@ public final class TechiesClass extends CharacterClass {
     @Override public ResourceLocation getSelectionFrescoTexture() {
         return Maniacrev.loc("textures/gui/frescos/techies_selection.png");
     }
-    @Override public String getDifficultyStars() { return "Сложность не утверждена"; }
+    @Override public String getDifficultyStars() {
+        return Component.translatable("character.maniacrev.techies.difficulty").getString();
+    }
 }

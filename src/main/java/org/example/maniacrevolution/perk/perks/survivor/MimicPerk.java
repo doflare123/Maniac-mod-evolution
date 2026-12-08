@@ -38,7 +38,7 @@ public class MimicPerk extends Perk {
 
     @Override
     public Component getDescription() {
-        return Component.translatable("perk.maniacrev.mimic.desc", DURATION_SECONDS, SCAN_RADIUS);
+        return Component.translatable("perk.maniacrev.mimic.desc", SCAN_RADIUS, DURATION_SECONDS);
     }
 
     @Override

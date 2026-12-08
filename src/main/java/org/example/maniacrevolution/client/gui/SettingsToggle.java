@@ -8,6 +8,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Locale;
+
 /**
  * Reusable HUD-style boolean switch for settings screens.
  *
@@ -112,7 +114,8 @@ public class SettingsToggle extends AbstractButton {
         gui.renderOutline(knobX, knobY, knobSize, knobSize,
                 withAlpha(value ? TEXT : BORDER, alpha));
 
-        String stateLabel = value ? "ВКЛ" : "ВЫКЛ";
+        String stateLabel = Component.translatable(value ? "options.on" : "options.off")
+                .getString().toUpperCase(Locale.ROOT);
         int labelCenterX = value
                 ? (x + knobRight) / 2
                 : knobLeft + knobSize + (x + width - knobLeft - knobSize) / 2;

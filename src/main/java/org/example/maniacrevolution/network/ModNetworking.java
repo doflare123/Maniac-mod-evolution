@@ -430,8 +430,11 @@ public class ModNetworking {
 
         CHANNEL.registerMessage(packetId++, SyncNightmarePacket.class,
                 SyncNightmarePacket::encode, SyncNightmarePacket::decode, SyncNightmarePacket::handle);
-        CHANNEL.registerMessage(packetId++, NightmareScreamerPacket.class,
-                NightmareScreamerPacket::encode, NightmareScreamerPacket::decode, NightmareScreamerPacket::handle);
+        CHANNEL.messageBuilder(NightmareScreamerPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(NightmareScreamerPacket::encode)
+                .decoder(NightmareScreamerPacket::decode)
+                .consumerMainThread(NightmareScreamerPacket::handle)
+                .add();
 
         CHANNEL.messageBuilder(SyncGhostPossessionPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(SyncGhostPossessionPacket::encode)

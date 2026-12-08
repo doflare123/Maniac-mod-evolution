@@ -1,10 +1,10 @@
 package org.example.maniacrevolution.network.packets;
 
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.client.Minecraft;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
-import org.example.maniacrevolution.nightmare.ClientNightmareData;
-import org.example.maniacrevolution.sound.ModSounds;
+import org.example.maniacrevolution.client.NightmareScreamerClientHandler;
 
 import java.util.function.Supplier;
 
@@ -24,12 +24,7 @@ public class NightmareScreamerPacket {
     }
 
     public static void handle(NightmareScreamerPacket packet, Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> {
-            ClientNightmareData.showScreamer(packet.durationTicks);
-            if (Minecraft.getInstance().player != null) {
-                Minecraft.getInstance().player.playSound(ModSounds.SCREAM_AUDIO.get(), 1.0F, 1.0F);
-            }
-        });
-        ctx.get().setPacketHandled(true);
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> NightmareScreamerClientHandler.play(packet.durationTicks));
     }
 }

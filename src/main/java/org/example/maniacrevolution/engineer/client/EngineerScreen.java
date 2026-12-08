@@ -44,23 +44,44 @@ public final class EngineerScreen extends Screen {
                 final int index = i;
                 rows.add(button(left + 10, top + 44 + i * 25, panelWidth - 20, Component.empty(), b -> {
                     var panels = panels(); int n = page * 4 + index;
-                    if (n < panels.size()) { selected = panels.get(n).pos(); selectedDimension = panels.get(n).dimension(); }
+                    if (n < panels.size()) {
+                        selected = panels.get(n).pos();
+                        selectedDimension = panels.get(n).dimension();
+                        refreshButtons();
+                    }
                 }));
             }
-            previous = button(left + 10, top + 145, 24, Component.literal("‹"), b -> page = Math.max(0, page - 1));
-            next = button(left + panelWidth - 34, top + 145, 24, Component.literal("›"), b -> page++);
-            mode = button(left + 42, top + 145, panelWidth - 84, t("mode.0"), b -> scenario = 1 - scenario);
+            previous = button(left + 10, top + 145, 24, Component.literal("‹"), b -> {
+                page--;
+                refreshButtons();
+            });
+            next = button(left + panelWidth - 34, top + 145, 24, Component.literal("›"), b -> {
+                page++;
+                refreshButtons();
+            });
+            mode = button(left + 42, top + 145, panelWidth - 84, t("mode.0"), b -> {
+                scenario = 1 - scenario;
+                refreshButtons();
+            });
             launch = button(left + 10, top + 173, panelWidth - 20, t("launch"), b -> {
                 if (selected != null) EngineerClient.request(EngineerActionPacket.Action.PLAY, selected, scenario);
             });
             button(left + 10, top + 199, panelWidth - 20, t("close"), b -> onClose());
         }
+        refreshButtons();
     }
     private List<EngineerStatePacket.Panel> panels() { return EngineerClient.state == null ? List.of() : EngineerClient.state.panels(); }
     @Override public void tick() {
+        refreshButtons();
+    }
+
+    private void refreshButtons() {
         var s = EngineerClient.state;
-        if (s == null) { rows.forEach(b -> b.active = false); if (launch != null) launch.active = false; return; }
         if (!remote) {
+            if (s == null) {
+                rows.forEach(b -> b.active = false);
+                return;
+            }
             boolean creative = minecraft.player != null && minecraft.player.isCreative();
             for (int i = 0; i < 3; i++) rows.get(i).active = s.active() && s.work() < 0 && s.selected() < 0 && (creative || s.scrap() >= EngineerRules.cost(i))
                     && (i == 0 ? s.barricades() < EngineerRules.MAX_BARRICADES && (creative || EngineerClient.time() >= s.buildReady())
@@ -68,7 +89,8 @@ public final class EngineerScreen extends Screen {
             rows.get(2).setMessage(s.armor() >= EngineerRules.MAX_ARMOR ? t("armor_full", (int) EngineerRules.MAX_ARMOR, (int) EngineerRules.MAX_ARMOR)
                     : t("buy.2", EngineerClient.armorText(Math.min(EngineerRules.ARMOR_PER_SCRAP, EngineerRules.MAX_ARMOR - s.armor())), EngineerRules.PLATE_COST));
         } else {
-            var panels = panels(); page = Math.min(page, Math.max(0, (panels.size() - 1) / 4));
+            var panels = panels();
+            page = Math.max(0, Math.min(page, (panels.size() - 1) / 4));
             if (panels.stream().noneMatch(this::selected) && !panels.isEmpty()) {
                 var first = panels.stream().filter(p -> minecraft.level != null && p.dimension().equals(minecraft.level.dimension().location())).findFirst().orElse(panels.get(0));
                 selected = first.pos(); selectedDimension = first.dimension();
@@ -95,7 +117,7 @@ public final class EngineerScreen extends Screen {
     }
     private boolean selected(EngineerStatePacket.Panel p) { return p.pos().equals(selected) && p.dimension().equals(selectedDimension); }
     @Override public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        tick(); renderBackground(g);
+        renderBackground(g);
         int panelHeight = remote ? 226 : 204;
         g.fill(left, top, left + panelWidth, top + panelHeight, GuideTheme.PANEL);
         g.renderOutline(left, top, panelWidth, panelHeight, GuideTheme.BORDER_SOFT);

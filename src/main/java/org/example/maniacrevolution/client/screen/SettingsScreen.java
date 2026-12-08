@@ -123,7 +123,7 @@ public class SettingsScreen extends Screen {
     private SettingsToggle threePerksToggle;
 
     public SettingsScreen() {
-        super(Component.literal("Настройки матча"));
+        super(label("title"));
         loadFromClient();
         gameSettingEntries = buildGameEntries();
         computerSettingEntries = buildComputerEntries();
@@ -133,6 +133,14 @@ public class SettingsScreen extends Screen {
 
     public static void open() {
         Minecraft.getInstance().setScreen(new SettingsScreen());
+    }
+
+    private static Component label(String key, Object... args) {
+        return Component.translatable("screen.maniacrev.settings." + key, args);
+    }
+
+    private static String text(String key, Object... args) {
+        return label(key, args).getString();
     }
 
     private void loadFromClient() {
@@ -160,7 +168,7 @@ public class SettingsScreen extends Screen {
         calculateLayout();
         threePerksToggle = addRenderableWidget(new SettingsToggle(
                 0, 0, SettingsToggle.DEFAULT_WIDTH, SettingsToggle.DEFAULT_HEIGHT,
-                Component.literal("Разрешить третий перк"), tempThreePerksEnabled,
+                label("three_perks.toggle"), tempThreePerksEnabled,
                 ACCENT_EXPERIMENTS,
                 (toggle, enabled) -> {
                     tempThreePerksEnabled = enabled;
@@ -296,14 +304,15 @@ public class SettingsScreen extends Screen {
                 withAlpha(TEXT_PRIMARY, alpha));
 
         int titleX = tileX + tileSize + 9;
-        gui.drawString(font, "ПАНЕЛЬ УПРАВЛЕНИЯ", titleX, panelY + 14,
+        String header = text("header");
+        gui.drawString(font, header, titleX, panelY + 14,
                 withAlpha(TEXT_PRIMARY, alpha), false);
-        gui.drawString(font, "Параметры игрового сервера", titleX, panelY + 28,
+        gui.drawString(font, text("subtitle"), titleX, panelY + 28,
                 withAlpha(TEXT_MUTED, alpha), false);
 
         if (hasUnsavedChanges()) {
             int pulseAlpha = 150 + Math.round((float) Math.sin(now / 230.0) * 45.0f);
-            int dotX = Math.min(panelX + panelWidth - 90, titleX + font.width("ПАНЕЛЬ УПРАВЛЕНИЯ") + 7);
+            int dotX = Math.min(panelX + panelWidth - 90, titleX + font.width(header) + 7);
             gui.fill(dotX, panelY + 16, dotX + 3, panelY + 19,
                     withAlpha(ACCENT_GAME, Math.min(alpha, pulseAlpha)));
         }
@@ -314,13 +323,11 @@ public class SettingsScreen extends Screen {
         drawButton(gui, closeX, closeY, 18, 18, "×", ACCENT_DANGER,
                 closeHovered, false, alpha);
         if (closeHovered) {
-            setTooltip("Закрыть", hasUnsavedChanges()
-                    ? "Несохранённые изменения будут потеряны."
-                    : "Вернуться в игру.", null);
+            setTooltip(text("close"), text(hasUnsavedChanges() ? "close.unsaved" : "close.tooltip"), null);
         }
 
         int serverChipRight = closeX - 9;
-        String chip = "SERVER";
+        String chip = text("server");
         int chipWidth = font.width(chip) + 12;
         int chipX = serverChipRight - chipWidth;
         gui.fill(chipX, panelY + 17, serverChipRight, panelY + 31,
@@ -340,7 +347,7 @@ public class SettingsScreen extends Screen {
                 panelX + sidebarWidth, footerY,
                 withAlpha(0xFF222A33, alpha));
 
-        gui.drawString(font, "РАЗДЕЛЫ", sideLeft + 2, panelY + HEADER_HEIGHT + 10,
+        gui.drawString(font, text("sections"), sideLeft + 2, panelY + HEADER_HEIGHT + 10,
                 withAlpha(TEXT_MUTED, alpha), false);
 
         int indicatorY = Math.round(categoryIndicatorY);
@@ -356,7 +363,7 @@ public class SettingsScreen extends Screen {
 
         int hintY = footerY - 33;
         if (hintY > categoryButtonY(Category.EXPERIMENTS) + indicatorHeight + 6) {
-            gui.drawString(font, "ПОДСКАЗКА", sideLeft + 2, hintY,
+            gui.drawString(font, text("hint"), sideLeft + 2, hintY,
                     withAlpha(TEXT_MUTED, alpha), false);
             gui.drawString(font, "Shift  ×5", sideLeft + 2, hintY + 12,
                     withAlpha(TEXT_SECONDARY, alpha), false);
@@ -374,50 +381,32 @@ public class SettingsScreen extends Screen {
 
         int color = selected ? accentColor(category) : hovered ? TEXT_PRIMARY : TEXT_SECONDARY;
         if (buttonHeight >= 18) drawCategoryIcon(gui, category, x + 9, y + (buttonHeight - 14) / 2, color, alpha);
-        String name = switch (category) {
-            case GAME -> "Матч";
-            case COMPUTERS -> "Компьютеры";
-            case GRAPHICS -> "Графика";
-            case EXPERIMENTS -> panelWidth < 470 ? "Эксперим." : "Эксперименты";
-        };
+        String categoryKey = "category." + category.name().toLowerCase(Locale.ROOT);
+        String name = text(categoryKey + (category == Category.EXPERIMENTS && panelWidth < 470 ? ".short" : ".name"));
         int textX = x + (buttonHeight >= 18 ? 29 : 8);
         int maxTextWidth = width - (textX - x) - 5;
         gui.drawString(font, trimToWidth(name, maxTextWidth), textX, y + (buttonHeight >= 32 ? 9 : (buttonHeight - 8) / 2),
                 withAlpha(color, alpha), false);
-        String count = switch (category) {
-            case GAME -> "4 параметра";
-            case COMPUTERS -> "11 параметров";
-            case GRAPHICS -> "1 параметр";
-            case EXPERIMENTS -> "1 параметр";
-        };
-        if (buttonHeight >= 32) gui.drawString(font, trimToWidth(count, maxTextWidth), textX, y + 21,
-                withAlpha(TEXT_MUTED, alpha), false);
+        if (buttonHeight >= 32) {
+            int count = switch (category) {
+                case GAME -> gameSettingEntries.size();
+                case COMPUTERS -> computerSettingEntries.size();
+                case GRAPHICS -> graphicsSettingEntries.size();
+                case EXPERIMENTS -> 1;
+            };
+            gui.drawString(font, trimToWidth(text(categoryKey + ".count", count), maxTextWidth), textX, y + 21,
+                    withAlpha(TEXT_MUTED, alpha), false);
+        }
 
         if (hovered) {
-            String description = switch (category) {
-                case GAME -> "Основные правила и карта текущего матча.";
-                case COMPUTERS -> "Скорость взлома, QTE и условия победы.";
-                case GRAPHICS -> "Единая атмосфера и качество графики для всех участников.";
-                case EXPERIMENTS -> "Нестабильные и тестовые правила матча.";
-            };
-            setTooltip(category == Category.EXPERIMENTS ? "Эксперименты" : name,
-                    description, null);
+            setTooltip(text(categoryKey + ".name"), text(categoryKey + ".tooltip"), null);
         }
     }
 
     private void renderCategoryHeader(GuiGraphics gui, int mouseX, int mouseY, int alpha) {
-        String title = switch (currentCategory) {
-            case GAME -> "НАСТРОЙКИ МАТЧА";
-            case COMPUTERS -> "СИСТЕМА ВЗЛОМА";
-            case GRAPHICS -> "ГРАФИКА МАТЧА";
-            case EXPERIMENTS -> "ЭКСПЕРИМЕНТЫ";
-        };
-        String subtitle = switch (currentCategory) {
-            case GAME -> "Базовые правила следующего раунда";
-            case COMPUTERS -> "Баланс компьютеров, помощников и QTE";
-            case GRAPHICS -> "Общий режим для всей группы";
-            case EXPERIMENTS -> "Тестовые механики и нестандартные правила";
-        };
+        String categoryKey = "category." + currentCategory.name().toLowerCase(Locale.ROOT);
+        String title = text(categoryKey + ".title");
+        String subtitle = text(categoryKey + ".subtitle");
         gui.drawString(font, title, contentLeft, panelY + HEADER_HEIGHT + 10,
                 withAlpha(TEXT_PRIMARY, alpha), false);
         gui.drawString(font, trimToWidth(subtitle, Math.max(60, contentRight - contentLeft - 112)),
@@ -425,7 +414,7 @@ public class SettingsScreen extends Screen {
                 withAlpha(TEXT_MUTED, alpha), false);
 
         if (hasCurrentCategorySettings()) {
-            String resetLabel = panelWidth < 470 ? "Сброс" : "Сбросить раздел";
+            String resetLabel = text(panelWidth < 470 ? "reset.short" : "reset.category");
             int resetWidth = font.width(resetLabel) + 14;
             int resetX = contentRight - resetWidth;
             int resetY = panelY + HEADER_HEIGHT + 12;
@@ -433,7 +422,7 @@ public class SettingsScreen extends Screen {
             drawButton(gui, resetX, resetY, resetWidth, 19, resetLabel,
                     ACCENT_DANGER, hovered, false, alpha);
             if (hovered) {
-                setTooltip("Сбросить раздел", "Вернуть значения этого раздела по умолчанию.", null);
+                setTooltip(text("reset.category"), text("reset.category.tooltip"), null);
             }
         }
     }
@@ -499,16 +488,14 @@ public class SettingsScreen extends Screen {
 
         int textX = contentLeft + 12;
         int textWidth = Math.max(30, threePerksToggle.getX() - textX - 9);
-        gui.drawString(font, trimToWidth("Третий слот перка", textWidth),
+        gui.drawString(font, trimToWidth(text("three_perks.title"), textWidth),
                 textX, rowY + 8, withAlpha(TEXT_PRIMARY, alpha), false);
-        gui.drawString(font, trimToWidth("Разрешает игрокам выбирать до трёх перков", textWidth),
+        gui.drawString(font, trimToWidth(text("three_perks.description"), textWidth),
                 textX, rowY + 23, withAlpha(TEXT_MUTED, alpha), false);
 
         threePerksToggle.render(gui, mouseX, mouseY, 0.0f);
         if (hovered) {
-            setTooltip("Третий слот перка",
-                    "Включает экспериментальный лимит в три перка для выбора, пресетов и HUD.",
-                    "При выключении третий перк будет снят у игроков, а его ячейка исчезнет.");
+            setTooltip(text("three_perks.title"), text("three_perks.tooltip"), text("three_perks.hint"));
         }
     }
 
@@ -524,10 +511,10 @@ public class SettingsScreen extends Screen {
 
         int centerX = contentLeft + areaWidth / 2;
         gui.drawCenteredString(font,
-                trimToWidth("РАЗДЕЛ ГОТОВ К ЭКСПЕРИМЕНТАМ", Math.max(20, areaWidth - 20)),
+                trimToWidth(text("experiments.empty.title"), Math.max(20, areaWidth - 20)),
                 centerX, y + Math.max(11, height / 2 - 13), withAlpha(TEXT_PRIMARY, alpha));
         gui.drawCenteredString(font,
-                trimToWidth("Тестовые параметры появятся здесь позже.", Math.max(20, areaWidth - 20)),
+                trimToWidth(text("experiments.empty.description"), Math.max(20, areaWidth - 20)),
                 centerX, y + Math.max(24, height / 2 + 2), withAlpha(TEXT_MUTED, alpha));
     }
 
@@ -600,11 +587,11 @@ public class SettingsScreen extends Screen {
         if (hovered) {
             String hint = entry.hint();
             if (minusHover) {
-                setTooltip("Уменьшить", "Зажмите Shift, чтобы изменить значение в 5 раз быстрее.", hint);
+                setTooltip(text("decrease"), text("step.tooltip"), hint);
             } else if (plusHover) {
-                setTooltip("Увеличить", "Зажмите Shift, чтобы изменить значение в 5 раз быстрее.", hint);
+                setTooltip(text("increase"), text("step.tooltip"), hint);
             } else if (resetHover) {
-                setTooltip("Сбросить параметр", "Вернуть стандартное значение.", hint);
+                setTooltip(text("reset.entry"), text("reset.entry.tooltip"), hint);
             } else if (entry.id().equals("map") && valueHover && tempSelectedMap != 0) {
                 hoveredMapPreview = selectedMapGuideEntry();
                 if (hoveredMapPreview != null) {
@@ -621,9 +608,9 @@ public class SettingsScreen extends Screen {
     private void renderFooter(GuiGraphics gui, int mouseX, int mouseY, long now, int alpha) {
         int y = footerY + 10;
         int buttonHeight = 23;
-        String applyLabel = "Сохранить";
-        String giveLabel = panelWidth < 470 ? "Всем" : "Выдать всем";
-        String resetLabel = panelWidth < 470 ? "Сброс" : "Сбросить всё";
+        String applyLabel = text("save");
+        String giveLabel = text(panelWidth < 470 ? "give.short" : "give");
+        String resetLabel = text(panelWidth < 470 ? "reset.short" : "reset.all");
         int applyWidth = Math.max(76, font.width(applyLabel) + 24);
         int giveWidth = Math.max(58, font.width(giveLabel) + 20);
         int resetWidth = Math.max(58, font.width(resetLabel) + 18);
@@ -651,18 +638,17 @@ public class SettingsScreen extends Screen {
                     : 170;
             gui.fill(stateX, y + 9, stateX + 4, y + 13,
                     withAlpha(dotColor, Math.min(alpha, pulseAlpha)));
-            String state = hasUnsavedChanges() ? "Есть изменения" : "Всё сохранено";
+            String state = text(hasUnsavedChanges() ? "state.unsaved" : "state.saved");
             gui.drawString(font, trimToWidth(state, Math.max(30, sidebarWidth - 28)),
                     stateX + 8, y + 7, withAlpha(TEXT_SECONDARY, alpha), false);
         }
 
         if (resetHover) {
-            setTooltip("Сбросить всё", "Вернуть стандартные значения во всех разделах.",
-                    "Сохранение потребуется отдельно.");
+            setTooltip(text("reset.all"), text("reset.all.tooltip"), text("reset.all.hint"));
         } else if (giveHover) {
-            setTooltip("Выдать всем", "Сохранить параметры и выдать предмет настроек всем игрокам.", null);
+            setTooltip(text("give"), text("give.tooltip"), null);
         } else if (applyHover) {
-            setTooltip("Сохранить", "Применить параметры к серверу и закрыть панель.", null);
+            setTooltip(text("save"), text("save.tooltip"), null);
         }
     }
 
@@ -806,7 +792,7 @@ public class SettingsScreen extends Screen {
         gui.fill(x + 1, y + 1, x + cardWidth - 1, y + 3,
                 withAlpha(ACCENT_GAME, alpha));
 
-        gui.drawString(font, "КАРТА ИЗ ГАЙДА", x + 10, y + 9,
+        gui.drawString(font, text("map.preview"), x + 10, y + 9,
                 withAlpha(TEXT_MUTED, alpha), false);
 
         int imageX = x + 10;
@@ -828,11 +814,11 @@ public class SettingsScreen extends Screen {
         int infoWidth = Math.max(70, x + cardWidth - infoX - 10);
         gui.drawString(font, trimToWidth(map.name(), infoWidth), infoX, imageY + 1,
                 withAlpha(TEXT_PRIMARY, alpha), false);
-        gui.drawString(font, "Размер", infoX, imageY + 18,
+        gui.drawString(font, text("map.size"), infoX, imageY + 18,
                 withAlpha(TEXT_MUTED, alpha), false);
         gui.drawString(font, trimToWidth(map.size(), infoWidth), infoX, imageY + 29,
                 withAlpha(TEXT_SECONDARY, alpha), false);
-        gui.drawString(font, "Сложность", infoX, imageY + 45,
+        gui.drawString(font, text("map.difficulty"), infoX, imageY + 45,
                 withAlpha(TEXT_MUTED, alpha), false);
         gui.drawString(font, trimToWidth(map.difficultyStars(), infoWidth), infoX, imageY + 56,
                 withAlpha(ACCENT_GAME, alpha), false);
@@ -875,7 +861,7 @@ public class SettingsScreen extends Screen {
         }
 
         if (hasCurrentCategorySettings()) {
-            String resetCategoryLabel = panelWidth < 470 ? "Сброс" : "Сбросить раздел";
+            String resetCategoryLabel = text(panelWidth < 470 ? "reset.short" : "reset.category");
             int resetCategoryWidth = font.width(resetCategoryLabel) + 14;
             int resetCategoryX = contentRight - resetCategoryWidth;
             int resetCategoryY = panelY + HEADER_HEIGHT + 12;
@@ -936,9 +922,9 @@ public class SettingsScreen extends Screen {
     private boolean handleFooterClick(int mouseX, int mouseY) {
         int y = footerY + 10;
         int h = 23;
-        String applyLabel = "Сохранить";
-        String giveLabel = panelWidth < 470 ? "Всем" : "Выдать всем";
-        String resetLabel = panelWidth < 470 ? "Сброс" : "Сбросить всё";
+        String applyLabel = text("save");
+        String giveLabel = text(panelWidth < 470 ? "give.short" : "give");
+        String resetLabel = text(panelWidth < 470 ? "reset.short" : "reset.all");
         int applyWidth = Math.max(76, font.width(applyLabel) + 24);
         int giveWidth = Math.max(58, font.width(giveLabel) + 20);
         int resetWidth = Math.max(58, font.width(resetLabel) + 18);
@@ -1071,9 +1057,8 @@ public class SettingsScreen extends Screen {
     }
 
     private List<FormattedCharSequence> graphicsDescriptionLines() {
-        Component description = AtmosphereClient.supportsVeilGraphics()
-                ? Component.literal(tempGraphicsMode.description())
-                : Component.translatable("screen.maniacrev.settings.graphics.requires_veil");
+        Component description = label(AtmosphereClient.supportsVeilGraphics()
+                ? graphicsModeKey() + ".description" : "graphics.requires_veil");
         return font.split(description, contentRight - contentLeft - 8);
     }
 
@@ -1101,80 +1086,59 @@ public class SettingsScreen extends Screen {
 
     private List<SettingEntry> buildGameEntries() {
         return List.of(
-                new SettingEntry("hp", "Дополнительное здоровье", "Запас здоровья сверх базового",
-                        "Шаг: 2 HP", () -> (tempHpBoost > 0 ? "+" : "") + tempHpBoost + " HP",
+                new SettingEntry("hp", () -> text("entry.hp.value", (tempHpBoost > 0 ? "+" : "") + tempHpBoost),
                         n -> tempHpBoost = Math.max(0, tempHpBoost - 2 * n),
                         n -> tempHpBoost += 2 * n,
                         () -> tempHpBoost = GameSettings.DEFAULT_HP_BOOST,
-                        () -> tempHpBoost == GameSettings.DEFAULT_HP_BOOST,
-                        "Добавляется игрокам при применении настроек."),
-                new SettingEntry("maniacs", "Количество маньяков", "Число противников в раунде",
-                        "Шаг: 1 игрок", () -> Integer.toString(tempManiacCount),
+                        () -> tempHpBoost == GameSettings.DEFAULT_HP_BOOST),
+                new SettingEntry("maniacs", () -> Integer.toString(tempManiacCount),
                         n -> tempManiacCount = Math.max(1, tempManiacCount - n),
                         n -> tempManiacCount = Math.min(GameSettings.MAX_MANIAC_COUNT, tempManiacCount + n),
                         () -> tempManiacCount = GameSettings.DEFAULT_MANIAC_COUNT,
-                        () -> tempManiacCount == GameSettings.DEFAULT_MANIAC_COUNT,
-                        "Определяет, сколько игроков окажутся в команде маньяков."),
-                new SettingEntry("time", "Длительность матча", "Лимит времени текущего раунда",
-                        "Шаг: 1 минута", () -> tempGameTime + " мин",
+                        () -> tempManiacCount == GameSettings.DEFAULT_MANIAC_COUNT),
+                new SettingEntry("time", () -> text("unit.minutes", tempGameTime),
                         n -> tempGameTime = Math.max(1, tempGameTime - n),
                         n -> tempGameTime += n,
                         () -> tempGameTime = GameSettings.DEFAULT_GAME_TIME,
-                        () -> tempGameTime == GameSettings.DEFAULT_GAME_TIME,
-                        "После сохранения таймер матча будет пересчитан в секунды."),
-                new SettingEntry("map", "Карта", "Голосование или фиксированная арена",
-                        "Переключение по списку", this::mapName,
+                        () -> tempGameTime == GameSettings.DEFAULT_GAME_TIME),
+                new SettingEntry("map", this::mapName,
                         n -> cycleMap(-n), n -> cycleMap(n),
                         () -> tempSelectedMap = GameSettings.DEFAULT_SELECTED_MAP,
-                        () -> tempSelectedMap == GameSettings.DEFAULT_SELECTED_MAP,
-                        "Выберите конкретную карту или оставьте выбор игрокам через голосование.")
+                        () -> tempSelectedMap == GameSettings.DEFAULT_SELECTED_MAP)
         );
     }
 
     private List<SettingEntry> buildGraphicsEntries() {
-        boolean supportsVeil = AtmosphereClient.supportsVeilGraphics();
-        return List.of(new SettingEntry("graphics", "Режим графики", "Одинаковый для всех участников",
-                supportsVeil
-                        ? "Отключить — обычный обзор без атмосферы и лимита 28 блоков. Лёгкий — простой туман. "
-                                + "Обычный — объёмный туман. Тяжёлый — подробный туман и дополнительный свет."
-                        : "Отключить — обычный обзор. Остальные режимы включают ванильный туман.",
-                () -> tempGraphicsMode.displayName(),
+        String hint = AtmosphereClient.supportsVeilGraphics() ? "hint" : "hint_fallback";
+        return List.of(new SettingEntry("graphics", () -> text(graphicsModeKey() + ".name"),
                 n -> tempGraphicsMode = tempGraphicsMode.step(-1),
                 n -> tempGraphicsMode = tempGraphicsMode.step(1),
                 () -> tempGraphicsMode = GameSettings.DEFAULT_GRAPHICS_MODE,
-                () -> tempGraphicsMode == GameSettings.DEFAULT_GRAPHICS_MODE,
-                "Выбор хоста применяется сразу ко всем игрокам. В трёх включённых режимах обзор ограничен 28 блоками."));
+                () -> tempGraphicsMode == GameSettings.DEFAULT_GRAPHICS_MODE, hint));
+    }
+
+    private String graphicsModeKey() {
+        return "graphics.mode." + tempGraphicsMode.name().toLowerCase(Locale.ROOT);
     }
 
     private List<SettingEntry> buildComputerEntries() {
         return List.of(
-                floatEntry("hack_points", "Очки для взлома", "Объём работы одного компьютера",
-                        "Шаг: 0.5 очка", () -> tempHackPointsRequired,
+                floatEntry("hack_points", () -> tempHackPointsRequired,
                         v -> tempHackPointsRequired = Math.max(1.0f, v), 0.5f,
-                        GameSettings.DEFAULT_HACK_POINTS_REQUIRED, "%.1f очк.",
-                        "Сколько очков нужно накопить, чтобы полностью взломать компьютер."),
-                floatEntry("points_player", "Скорость игрока", "Базовый прогресс взлома в секунду",
-                        "Шаг: 0.01 очка/с", () -> tempPointsPerPlayer,
+                        GameSettings.DEFAULT_HACK_POINTS_REQUIRED, "%.1f"),
+                floatEntry("points_player", () -> tempPointsPerPlayer,
                         v -> tempPointsPerPlayer = Math.max(0.01f, v), 0.01f,
-                        GameSettings.DEFAULT_POINTS_PER_PLAYER, "%.2f /с",
-                        "Базовый вклад каждого участника взлома у компьютера."),
-                intEntry("helpers", "Максимум помощников", "Лимит бонусных участников взлома",
-                        "Шаг: 1 игрок", () -> tempMaxBonusPlayers,
+                        GameSettings.DEFAULT_POINTS_PER_PLAYER, "%.2f"),
+                intEntry("helpers", () -> tempMaxBonusPlayers,
                         v -> tempMaxBonusPlayers = Math.max(1, v), 1,
-                        GameSettings.DEFAULT_MAX_BONUS_PLAYERS, "%d",
-                        "Игроки сверх этого лимита не ускоряют текущий взлом."),
-                floatEntry("hacker_radius", "Радиус хакера", "Дистанция основного участника",
-                        "Шаг: 0.1 блока", () -> tempHackerRadius,
+                        GameSettings.DEFAULT_MAX_BONUS_PLAYERS),
+                floatEntry("hacker_radius", () -> tempHackerRadius,
                         v -> tempHackerRadius = Math.max(0.5f, v), 0.1f,
-                        GameSettings.DEFAULT_HACKER_RADIUS, "%.1f бл.",
-                        "На таком расстоянии игрок считается основным хакером компьютера."),
-                floatEntry("support_radius", "Радиус поддержки", "Дистанция помощников от компьютера",
-                        "Шаг: 0.1 блока", () -> tempSupportRadius,
+                        GameSettings.DEFAULT_HACKER_RADIUS, "%.1f"),
+                floatEntry("support_radius", () -> tempSupportRadius,
                         v -> tempSupportRadius = Math.max(0.5f, v), 0.1f,
-                        GameSettings.DEFAULT_SUPPORT_RADIUS, "%.1f бл.",
-                        "Игроки внутри радиуса могут добавлять бонус к скорости взлома."),
-                new SettingEntry("qte_min", "Минимальный интервал QTE", "Самая ранняя проверка реакции",
-                        "Шаг: 1 секунда", () -> tempQteIntervalMin + " с",
+                        GameSettings.DEFAULT_SUPPORT_RADIUS, "%.1f"),
+                new SettingEntry("qte_min", () -> text("unit.seconds", tempQteIntervalMin),
                         n -> tempQteIntervalMin = Math.max(1, tempQteIntervalMin - n),
                         n -> {
                             tempQteIntervalMin += n;
@@ -1184,56 +1148,42 @@ public class SettingsScreen extends Screen {
                             tempQteIntervalMin = GameSettings.DEFAULT_QTE_INTERVAL_MIN;
                             tempQteIntervalMax = Math.max(tempQteIntervalMax, tempQteIntervalMin);
                         },
-                        () -> tempQteIntervalMin == GameSettings.DEFAULT_QTE_INTERVAL_MIN,
-                        "Новая QTE-проверка не появится раньше указанного времени."),
-                new SettingEntry("qte_max", "Максимальный интервал QTE", "Самая поздняя проверка реакции",
-                        "Шаг: 1 секунда", () -> tempQteIntervalMax + " с",
+                        () -> tempQteIntervalMin == GameSettings.DEFAULT_QTE_INTERVAL_MIN),
+                new SettingEntry("qte_max", () -> text("unit.seconds", tempQteIntervalMax),
                         n -> tempQteIntervalMax = Math.max(tempQteIntervalMin, tempQteIntervalMax - n),
                         n -> tempQteIntervalMax += n,
                         () -> tempQteIntervalMax = Math.max(tempQteIntervalMin,
                                 GameSettings.DEFAULT_QTE_INTERVAL_MAX),
-                        () -> tempQteIntervalMax == GameSettings.DEFAULT_QTE_INTERVAL_MAX,
-                        "QTE-проверка гарантированно появится не позднее указанного времени."),
-                floatEntry("qte_bonus", "Бонус успешной QTE", "Добавочный прогресс за успех",
-                        "Шаг: 0.05 очка", () -> tempQteSuccessBonus,
+                        () -> tempQteIntervalMax == GameSettings.DEFAULT_QTE_INTERVAL_MAX),
+                floatEntry("qte_bonus", () -> tempQteSuccessBonus,
                         v -> tempQteSuccessBonus = Math.max(0.0f, v), 0.05f,
-                        GameSettings.DEFAULT_QTE_SUCCESS_BONUS, "+%.2f",
-                        "Обычное успешное попадание сразу добавляет этот объём прогресса."),
-                floatEntry("qte_crit", "Критический бонус QTE", "Добавочный прогресс за идеальный удар",
-                        "Шаг: 0.05 очка", () -> tempQteCritBonus,
+                        GameSettings.DEFAULT_QTE_SUCCESS_BONUS, "%.2f"),
+                floatEntry("qte_crit", () -> tempQteCritBonus,
                         v -> tempQteCritBonus = Math.max(0.0f, v), 0.05f,
-                        GameSettings.DEFAULT_QTE_CRIT_BONUS, "+%.2f",
-                        "Идеальное попадание в QTE награждается увеличенным бонусом."),
-                intEntry("computers", "Компьютеров для победы", "Условие победы выживших",
-                        "Шаг: 1 компьютер", () -> tempComputersNeededForWin,
+                        GameSettings.DEFAULT_QTE_CRIT_BONUS, "%.2f"),
+                intEntry("computers", () -> tempComputersNeededForWin,
                         v -> tempComputersNeededForWin = Math.max(1, v), 1,
-                        GameSettings.DEFAULT_COMPUTERS_NEEDED, "%d",
-                        "Столько компьютеров команда должна полностью взломать для победы.")
+                        GameSettings.DEFAULT_COMPUTERS_NEEDED)
         );
     }
 
-    private SettingEntry intEntry(String id, String title, String description, String hint,
-                                  Supplier<Integer> getter, IntConsumer setter, int step,
-                                  int defaultValue, String format, String tooltip) {
-        return new SettingEntry(id, title, description, hint,
-                () -> String.format(Locale.ROOT, format, getter.get()),
+    private SettingEntry intEntry(String id, Supplier<Integer> getter, IntConsumer setter,
+                                  int step, int defaultValue) {
+        return new SettingEntry(id, () -> Integer.toString(getter.get()),
                 n -> setter.accept(getter.get() - step * n),
                 n -> setter.accept(getter.get() + step * n),
                 () -> setter.accept(defaultValue),
-                () -> getter.get() == defaultValue,
-                tooltip);
+                () -> getter.get() == defaultValue);
     }
 
-    private SettingEntry floatEntry(String id, String title, String description, String hint,
-                                    Supplier<Float> getter, java.util.function.Consumer<Float> setter,
-                                    float step, float defaultValue, String format, String tooltip) {
-        return new SettingEntry(id, title, description, hint,
-                () -> String.format(Locale.ROOT, format, getter.get()),
+    private SettingEntry floatEntry(String id, Supplier<Float> getter, java.util.function.Consumer<Float> setter,
+                                    float step, float defaultValue, String format) {
+        return new SettingEntry(id,
+                () -> text("entry." + id + ".value", String.format(Locale.ROOT, format, getter.get())),
                 n -> setter.accept(roundHundredths(getter.get() - step * n)),
                 n -> setter.accept(roundHundredths(getter.get() + step * n)),
                 () -> setter.accept(defaultValue),
-                () -> Math.abs(getter.get() - defaultValue) < 0.0001f,
-                tooltip);
+                () -> Math.abs(getter.get() - defaultValue) < 0.0001f);
     }
 
     private void cycleMap(int amount) {
@@ -1248,7 +1198,7 @@ public class SettingsScreen extends Screen {
 
     private List<MapData> mapsWithVoting() {
         List<MapData> maps = new ArrayList<>();
-        maps.add(new MapData("voting", 0, "Голосование", "", null));
+        maps.add(new MapData("voting", 0, text("map.voting"), "", null));
         maps.addAll(MapRegistry.getAllMaps());
         return maps;
     }
@@ -1264,11 +1214,11 @@ public class SettingsScreen extends Screen {
 
     private String mapName() {
         if (tempSelectedMap == 0) {
-            return "Голосование";
+            return text("map.voting");
         }
         MapData map = MapRegistry.getMapByNumericId(tempSelectedMap);
         if (map == null) {
-            return "Неизвестная карта";
+            return text("map.unknown");
         }
         MapGuideRegistry.Entry guideEntry = MapGuideRegistry.getById(map.getId());
         return guideEntry != null ? guideEntry.name() : map.getName();
@@ -1451,7 +1401,16 @@ public class SettingsScreen extends Screen {
 
     private record ControlLayout(int minusX, int valueX, int valueWidth, int plusX, int resetX) {}
 
-    private record SettingEntry(String id, String title, String description, String hint,
-                                Supplier<String> value, IntConsumer decrease, IntConsumer increase,
-                                Runnable reset, BooleanSupplier isDefault, String tooltip) {}
+    private record SettingEntry(String id, Supplier<String> value, IntConsumer decrease, IntConsumer increase,
+                                Runnable reset, BooleanSupplier isDefault, String hintSuffix) {
+        private SettingEntry(String id, Supplier<String> value, IntConsumer decrease, IntConsumer increase,
+                             Runnable reset, BooleanSupplier isDefault) {
+            this(id, value, decrease, increase, reset, isDefault, "hint");
+        }
+
+        private String title() { return text("entry." + id + ".title"); }
+        private String description() { return text("entry." + id + ".description"); }
+        private String hint() { return text("entry." + id + "." + hintSuffix); }
+        private String tooltip() { return text("entry." + id + ".tooltip"); }
+    }
 }
