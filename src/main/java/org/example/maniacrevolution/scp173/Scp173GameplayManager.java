@@ -33,6 +33,7 @@ import org.example.maniacrevolution.util.PlayerModeUtil;
 @Mod.EventBusSubscriber(modid = Maniacrev.MODID)
 public final class Scp173GameplayManager {
     private record Observer(ServerPlayer player, ResourceKey<Level> dimension, Scp173BlinkState state) {}
+    private record Sent(ServerPlayer player, Scp173StatusPacket packet) {}
     private static final class Statue {
         final ServerPlayer player;
         ResourceKey<Level> dimension;
@@ -49,6 +50,7 @@ public final class Scp173GameplayManager {
     private static final double TENSION_RANGE = 20;
     private static final Map<UUID, Observer> OBSERVERS = new HashMap<>();
     private static final Map<UUID, Statue> STATUES = new HashMap<>();
+    private static final Map<UUID, Sent> LAST_SENT = new HashMap<>();
     private static ServerPlayer authorized;
     private Scp173GameplayManager() {}
 
@@ -143,7 +145,7 @@ public final class Scp173GameplayManager {
         if (action == Action.BLINK) {
             var s = OBSERVERS.get(p.getUUID());
             if (s != null && s.player == p && s.dimension == p.level().dimension()
-                    && Scp173Manager.eligibleObserver(p)) s.state.blink(p.level().getGameTime());
+                    && Scp173Manager.eligibleObserver(p) && s.state.blink(p.level().getGameTime())) send(p, s, null);
             return;
         }
         if (!Scp173Manager.active(p) || p.containerMenu != p.inventoryMenu) return;
@@ -151,12 +153,14 @@ public final class Scp173GameplayManager {
         switch (action) {
             case TENSION -> {
                 if (!s.state.useTension()) return;
+                // Snapshot the fresh gaze count before forcing any observer's eyes closed.
+                int blinkTicks = Scp173AbilityState.tensionBlinkTicks(observers(p));
                 for (var survivor : p.serverLevel().players()) {
                     if (!isSurvivor(survivor) || p.distanceToSqr(survivor) > TENSION_RANGE * TENSION_RANGE) continue;
                     var observer = OBSERVERS.compute(survivor.getUUID(), (id, old) ->
                             old != null && old.player == survivor && old.dimension == s.dimension ? old
                                     : new Observer(survivor, s.dimension, new Scp173BlinkState()));
-                    observer.state.forceBlink(now);
+                    observer.state.forceBlink(now, blinkTicks);
                     send(survivor, observer, null);
                 }
                 updateSpeed(s, Scp173Manager.held(p));
@@ -173,6 +177,7 @@ public final class Scp173GameplayManager {
             case MELEE -> {
                 if (Scp173Manager.held(p) || !s.state.melee(now)) return;
                 var target = Scp173CombatGeometry.target(p);
+                if (target == null) s.state.missedMelee(now);
                 boolean hit = false;
                 if (target != null) {
                     authorized = p;
@@ -207,6 +212,12 @@ public final class Scp173GameplayManager {
 
     /** One coherent match snapshot, also used by dedicated-server integration fixtures. */
     static void update(java.util.List<ServerPlayer> players) {
+        try (var vision = Scp173Vision.beginUpdate()) {
+            updateState(players);
+        }
+    }
+    private static void updateState(java.util.List<ServerPlayer> players) {
+        LAST_SENT.entrySet().removeIf(entry -> !players.contains(entry.getValue().player));
         STATUES.entrySet().removeIf(entry -> {
             var s = entry.getValue();
             if (players.contains(s.player) && Scp173Manager.active(s.player)) return false;
@@ -254,21 +265,35 @@ public final class Scp173GameplayManager {
     }
     private static void send(ServerPlayer p, Observer observer, Statue statue) {
         long now = p.level().getGameTime();
-        ModNetworking.sendToPlayer(new Scp173StatusPacket(p.level().dimension().location(), now,
+        var previous = LAST_SENT.get(p.getUUID());
+        int darkness = isSurvivor(p) ? blackout(p) : 0;
+        // Idle lobby players need neither another packet nor another empty snapshot allocation.
+        if (observer == null && statue == null && darkness == 0 && previous != null && previous.player == p
+                && previous.packet.dimension().equals(p.level().dimension().location()) && now >= previous.packet.tick()
+                && !Scp173StatusSync.active(previous.packet)) return;
+        var packet = new Scp173StatusPacket(p.level().dimension().location(), now,
                 observer != null && Scp173Manager.eligibleObserver(p),
-                observer == null ? 0 : observer.state.remaining(now), observer == null ? 1 : observer.state.meter(),
-                observer == null ? 0 : observer.state.pressure(), isSurvivor(p) ? blackout(p) : 0,
+                observer == null ? 0 : observer.state.remaining(now),
+                observer == null ? Scp173BlinkState.DURATION : observer.state.duration(),
+                observer == null ? 1 : observer.state.meter(),
+                observer == null ? 0 : observer.state.pressure(), darkness,
                 statue != null, statue != null && Scp173Manager.held(p), statue == null ? 0 : statue.state.meleeCooldown(now),
                 statue == null ? 0 : statue.state.lightCooldown(),
                 statue == null ? 10 : statue.state.cost(), statue == null ? 0 : (int) Math.max(0, statue.impactUntil - now),
                 statue == null ? 0 : (int) Math.max(0, statue.lightUntil - now),
-                statue == null ? 0 : statue.state.tension(), statue == null ? 0 : statue.state.momentum()), p);
+                statue == null ? 0 : statue.state.tension(), statue == null ? 0 : statue.state.momentum());
+        if (previous != null && previous.player == p && !Scp173StatusSync.shouldSend(previous.packet, packet)) return;
+        ModNetworking.sendToPlayer(packet, p);
+        LAST_SENT.put(p.getUUID(), new Sent(p, packet));
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) Scp173Vision.forget(player);
         var s = STATUES.remove(event.getEntity().getUUID()); if (s != null) clear(s);
         OBSERVERS.remove(event.getEntity().getUUID());
+        LAST_SENT.remove(event.getEntity().getUUID());
     }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event) {
-        STATUES.values().forEach(Scp173GameplayManager::clear); STATUES.clear(); OBSERVERS.clear(); authorized = null;
+        Scp173Vision.clear();
+        STATUES.values().forEach(Scp173GameplayManager::clear); STATUES.clear(); OBSERVERS.clear(); LAST_SENT.clear(); authorized = null;
     }
 }

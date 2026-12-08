@@ -1,0 +1,11 @@
+// Real OpenGL validation and 1080p/4K offscreen depth-copy timings; client exits automatically.
+allprojects {
+    afterEvaluate {
+        minecraft.runs.client {
+            workingDirectory project.file('build/warden-depth-probe')
+            property 'maniacrev.warden.depthProbe', 'true'
+            mods { maniacrev { source sourceSets.test } }
+            args '--width', '960', '--height', '540'
+        }
+    }
+}

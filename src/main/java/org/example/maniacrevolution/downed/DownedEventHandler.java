@@ -12,11 +12,13 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.scores.Team;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
@@ -28,9 +30,11 @@ import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.perk.Perk;
 import org.example.maniacrevolution.perk.PerkInstance;
 import org.example.maniacrevolution.perk.PerkPhase;
+import org.example.maniacrevolution.perk.PerkTeam;
 import org.example.maniacrevolution.perk.perks.maniac.BouquetToTheOtherSidePerk;
 import org.example.maniacrevolution.perk.perks.maniac.GoNextPerk;
 import org.example.maniacrevolution.util.ManiacDamageAttribution;
+import org.example.maniacrevolution.util.PlayerModeUtil;
 
 import java.util.*;
 
@@ -75,6 +79,39 @@ public class DownedEventHandler {
         // killDowned() переводит state в ALIVE перед ударом — поэтому он не блокируется.
         if (data.getState() == DownedState.DOWNED) {
             event.setCanceled(true);
+        }
+    }
+
+    /** Only final, positive damage from a maniac interrupts an ally revive. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onReviverDamaged(LivingDamageEvent event) {
+        if (!SYSTEM_ENABLED || event.isCanceled() || !(event.getAmount() > 0)
+                || !(event.getEntity() instanceof ServerPlayer helper)
+                || !PlayerModeUtil.isSurvivalOrAdventure(helper)
+                || PerkTeam.fromPlayer(helper) != PerkTeam.SURVIVOR) return;
+
+        ServerPlayer maniac = ManiacDamageAttribution.peekResponsibleManiac(helper, event.getSource());
+        if (maniac == null || PerkTeam.fromPlayer(maniac) != PerkTeam.MANIAC) return;
+        if (helper.getServer() == null) return;
+
+        boolean interrupted = false;
+        for (ServerPlayer target : helper.getServer().getPlayerList().getPlayers()) {
+            if (target == helper) continue;
+            DownedData data = DownedCapability.get(target);
+            if (data == null || data.getState() != DownedState.DOWNED
+                    || !helper.getUUID().equals(data.getReviverUUID())) continue;
+
+            data.cancelRevive();
+            int remaining = data.getDownedTimeoutTicks() - data.getDownedTicksElapsed();
+            String name = target.getName().getString();
+            ModNetworking.sendToPlayer(new DownedHudPacket(
+                    DownedHudPacket.ROLE_SELF, name, remaining, 0f, false), target);
+            ModNetworking.sendToPlayer(new DownedHudPacket(
+                    DownedHudPacket.ROLE_ALLY, name, remaining, 0f, false), helper);
+            interrupted = true;
+        }
+        if (interrupted) {
+            helper.displayClientMessage(Component.literal("§cПодъём прерван: получен урон от маньяка!"), true);
         }
     }
 
@@ -244,7 +281,8 @@ public class DownedEventHandler {
             } else {
                 // Хелпер удерживает ПКМ — накапливаем прогресс каждый тик
                 ServerPlayer reviver = (ServerPlayer) player.getServer().getPlayerList().getPlayer(data.getReviverUUID());
-                if (reviver != null && reviver.distanceTo(player) <= 3.0) {
+                if (reviver != null && reviver.isAlive() && !DownedCapability.isDowned(reviver)
+                        && reviver.distanceTo(player) <= 3.0) {
                     data.incrementReviveProgress();
 
                     // Отправляем HUD пакет хелперу каждый тик чтобы прогресс был плавным
@@ -259,8 +297,8 @@ public class DownedEventHandler {
                         revivePlayer(player, data, reviver);
                         return;
                     }
-                } else if (reviver == null || reviver.distanceTo(player) > 3.0) {
-                    // Отошёл — сбрасываем
+                } else {
+                    // Отошёл или больше не может поднимать — сбрасываем
                     data.cancelRevive();
                 }
             }
@@ -294,6 +332,7 @@ public class DownedEventHandler {
     @SubscribeEvent
     public static void onPlayerInteract(PlayerInteractEvent.EntityInteract event) {
         if (!(event.getEntity() instanceof ServerPlayer helper)) return;
+        if (!helper.isAlive() || DownedCapability.isDowned(helper)) return;
         if (!(event.getTarget() instanceof ServerPlayer target)) return;
 
         DownedData targetData = DownedCapability.get(target);

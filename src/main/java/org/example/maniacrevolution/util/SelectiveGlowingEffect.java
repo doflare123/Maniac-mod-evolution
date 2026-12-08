@@ -24,11 +24,17 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = org.example.maniacrevolution.Maniacrev.MODID)
 public final class SelectiveGlowingEffect {
     private static final Map<UUID, TargetGlow> TARGETS = new HashMap<>();
+    private static final String DEFAULT_SOURCE = "default";
 
     private SelectiveGlowingEffect() {
     }
 
     public static void addGlowing(Entity target, ServerPlayer viewer, int durationTicks) {
+        addGlowing(target, viewer, durationTicks, DEFAULT_SOURCE);
+    }
+
+    /** Independent leases keep a passive from cancelling another ability's outline. */
+    public static void addGlowing(Entity target, ServerPlayer viewer, int durationTicks, String source) {
         if (target == null || viewer == null || target.level().isClientSide() || durationTicks <= 0) {
             return;
         }
@@ -43,8 +49,14 @@ public final class SelectiveGlowingEffect {
         }
 
         long expiresAt = viewer.server.getTickCount() + (long) durationTicks;
-        Long oldExpiry = state.viewers.put(viewer.getUUID(), expiresAt);
-        if (oldExpiry == null) {
+        var sources = state.viewers.get(viewer.getUUID());
+        boolean newlyVisible = sources == null;
+        if (newlyVisible) {
+            sources = new HashMap<>();
+            state.viewers.put(viewer.getUUID(), sources);
+        }
+        sources.put(source, expiresAt);
+        if (newlyVisible) {
             send(target, viewer, true);
         }
     }
@@ -62,15 +74,21 @@ public final class SelectiveGlowingEffect {
     }
 
     public static void removeGlowing(Entity target, ServerPlayer viewer) {
+        removeGlowing(target, viewer, DEFAULT_SOURCE);
+    }
+
+    public static void removeGlowing(Entity target, ServerPlayer viewer, String source) {
         if (target == null || viewer == null) {
             return;
         }
 
         TargetGlow state = TARGETS.get(target.getUUID());
-        if (state == null || state.viewers.remove(viewer.getUUID()) == null) {
+        var sources = state == null ? null : state.viewers.get(viewer.getUUID());
+        if (sources == null || sources.remove(source) == null || !sources.isEmpty()) {
             return;
         }
 
+        state.viewers.remove(viewer.getUUID());
         send(state.target, viewer, false);
         if (state.viewers.isEmpty()) {
             TARGETS.remove(target.getUUID());
@@ -94,8 +112,8 @@ public final class SelectiveGlowingEffect {
         }
 
         TargetGlow state = TARGETS.get(target.getUUID());
-        Long expiresAt = state == null ? null : state.viewers.get(viewer.getUUID());
-        return expiresAt != null && viewer.server.getTickCount() < expiresAt;
+        var sources = state == null ? null : state.viewers.get(viewer.getUUID());
+        return sources != null && sources.values().stream().anyMatch(expiry -> viewer.server.getTickCount() < expiry);
     }
 
     @SubscribeEvent
@@ -114,15 +132,18 @@ public final class SelectiveGlowingEffect {
                 continue;
             }
 
-            Iterator<Map.Entry<UUID, Long>> viewers = state.viewers.entrySet().iterator();
+            Iterator<Map.Entry<UUID, Map<String, Long>>> viewers = state.viewers.entrySet().iterator();
             while (viewers.hasNext()) {
-                Map.Entry<UUID, Long> viewerEntry = viewers.next();
+                var viewerEntry = viewers.next();
                 ServerPlayer viewer = event.getServer().getPlayerList().getPlayer(viewerEntry.getKey());
                 if (viewer == null) {
                     viewers.remove();
-                } else if (currentTick >= viewerEntry.getValue()) {
-                    send(state.target, viewer, false);
-                    viewers.remove();
+                } else {
+                    viewerEntry.getValue().values().removeIf(expiry -> currentTick >= expiry);
+                    if (viewerEntry.getValue().isEmpty()) {
+                        send(state.target, viewer, false);
+                        viewers.remove();
+                    }
                 }
             }
 
@@ -178,7 +199,7 @@ public final class SelectiveGlowingEffect {
 
     private static final class TargetGlow {
         private final Entity target;
-        private final Map<UUID, Long> viewers = new HashMap<>();
+        private final Map<UUID, Map<String, Long>> viewers = new HashMap<>();
 
         private TargetGlow(Entity target) {
             this.target = target;

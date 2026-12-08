@@ -5,6 +5,10 @@ public final class WardenCombatCycle {
     private long meleeUntil, waveUntil, begun = -1, leaseUntil;
     private int token;
     public boolean melee(long now) { if (charging() || meleeCooldown(now) > 0) return false; meleeUntil = now + WardenCombatRules.MELEE_CD; return true; }
+    /** Only the strike accepted at this tick may receive the clean-miss recovery. */
+    public void missedMelee(long now) {
+        if (meleeUntil == now + WardenCombatRules.MELEE_CD) meleeUntil = now + WardenCombatRules.MELEE_MISS_CD;
+    }
     public boolean start(long now, int token) {
         if (token <= 0 || token == this.token || charging() || waveCooldown(now) > 0) return false;
         this.token = token; begun = now; leaseUntil = now + WardenCombatRules.INPUT_LEASE; return true;

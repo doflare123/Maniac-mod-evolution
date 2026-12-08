@@ -10,7 +10,7 @@ public final class TechiesClass extends CharacterClass {
     public static final int SCOREBOARD_ID = 15;
     public TechiesClass() {
         super("techies", "Течис", CharacterType.SURVIVOR,
-                "Сапёр: три типа мин, ручной подрыв и перераспределение маны.", SCOREBOARD_ID, 0);
+                "Не волнуйтесь, мы всё уберём. Ну, то, что осталось", SCOREBOARD_ID, 0);
         addTag("Ловушки"); addTag("Поддержка");
         addFeature("Красная мина", "V: установка 1 с, 5 маны, КД 5 с. Маньяк запускает 3 HP, отбрасывание и Замедление II на 2 с.");
         addFeature("Зелёная мина", "Установка 5 с, 10 маны, КД 30 с. Пульт: взрыв через 0,2 с, 6 HP, сильное отбрасывание, Замедление IV на 3 с.");

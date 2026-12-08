@@ -18,6 +18,14 @@ public final class WardenCombatTest {
         for (int tick = 4; tick <= 20; tick++) { var s = WardenCombatRules.shot(tick); check(s.damage() > previous && s.range() == tick * 2, "smooth damage and range"); previous = s.damage(); }
         var a = new WardenCombatCycle(); var b = new WardenCombatCycle();
         check(a.melee(100) && !a.melee(199) && b.melee(101) && a.melee(200), "melee exact five seconds, independent users");
+        var miss = new WardenCombatCycle();
+        miss.missedMelee(10);
+        check(miss.meleeCooldown(10) == 0 && miss.melee(10), "miss result cannot create a strike from idle");
+        miss.missedMelee(10);
+        check(miss.meleeCooldown(10) == 30 && miss.meleeCooldown(39) == 1
+                && !miss.melee(39) && miss.melee(40), "clean miss recovers at exactly 1.5 seconds");
+        miss.missedMelee(10);
+        check(miss.meleeCooldown(40) == 100, "stale miss cannot shorten a later strike");
         check(a.start(201, 1) && !a.melee(300) && !a.start(202, 2) && a.release(211, 2) == null && a.charging(), "charging blocks melee/restarts, wrong release ignored");
         check(a.release(211, 1).equals(middle) && a.waveCooldown(211) == 600 && a.waveCooldown(810) == 1, "wave thirty seconds from release");
         check(!a.start(810, 2) && a.start(811, 2), "wave exact cooldown boundary");

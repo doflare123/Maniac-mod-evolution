@@ -68,6 +68,20 @@ public final class Scp173RulesTest {
         ability.changeClock(60, 1000);
         check(ability.meleeCooldown(1000) == 140
                 && ability.cost() < 10, "dimension clock remap preserves cooldown and discount");
+        var miss = new Scp173AbilityState();
+        miss.missedMelee(10);
+        check(miss.meleeCooldown(10) == 0 && miss.melee(10), "miss result cannot create a strike from idle");
+        miss.missedMelee(10);
+        check(miss.meleeCooldown(10) == 30 && miss.meleeCooldown(39) == 1
+                && !miss.melee(39) && miss.melee(40), "clean miss recovers at exactly 1.5 seconds");
+        miss.missedMelee(10);
+        check(miss.meleeCooldown(40) == 100, "stale miss cannot shorten a later strike");
+        var remappedMiss = new Scp173AbilityState();
+        remappedMiss.melee(10);
+        remappedMiss.missedMelee(10);
+        remappedMiss.changeClock(20, 1000);
+        check(remappedMiss.meleeCooldown(1000) == 20 && remappedMiss.meleeCooldown(1020) == 0,
+                "dimension clock remap preserves short recovery");
         var charge = new Scp173AbilityState();
         check(charge.movementBonus() == 0.5 && !charge.useTension(), "initial speed and empty tension");
         for (int tick = 0; tick < 159; tick++) charge.tick(3, false);
@@ -91,6 +105,19 @@ public final class Scp173RulesTest {
         forced.forceBlink(15);
         check(forced.remaining(15) == 10 && forced.forcedBlinking(24) && !forced.forcedBlinking(25),
                 "forced blink synchronizes a survivor already blinking");
+        check(Scp173AbilityState.tensionBlinkTicks(0) == 10 && Scp173AbilityState.tensionBlinkTicks(1) == 10,
+                "zero or one observer keeps the half-second tension blink");
+        for (int count : new int[]{2, 3, 20}) {
+            check(Scp173AbilityState.tensionBlinkTicks(count) == 16, "multiple observers get a 0.8-second tension blink");
+        }
+        forced.forceBlink(30, Scp173AbilityState.tensionBlinkTicks(2));
+        check(forced.duration() == 16 && forced.remaining(30) == 16 && forced.remaining(40) == 6,
+                "enhanced tension lasts beyond the old half-second deadline");
+        check(forced.forcedBlinking(45) && !forced.forcedBlinking(46) && forced.remaining(46) == 0,
+                "enhanced tension ends after exactly sixteen ticks");
+        check(!forced.blink(40) && forced.duration() == 16, "manual input cannot shorten the forced window");
+        check(forced.blink(46) && forced.duration() == 10 && forced.remaining(46) == 10,
+                "the next ordinary blink returns to half a second");
         check(Math.abs(Scp173Rules.darknessRange(1, 0) - 3) < 1e-8, "darkness pulse minimum three");
         check(Math.abs(Scp173Rules.darknessRange(1, 40) - 20) < 1e-8, "darkness pulse returns to twenty");
         check(Scp173Rules.darknessRange(0.5, 0) == 11.5, "darkness factor interpolates range");
@@ -104,10 +131,30 @@ public final class Scp173RulesTest {
         check(Scp173Presentation.reach(0) == 0 && Scp173Presentation.reach(8) == 0, "strike begins and ends at rest");
         check(Scp173Presentation.reach(2) == 1 && Scp173Presentation.reach(5) > 0, "strike reaches and returns");
         check(Scp173Presentation.reach(Double.NaN) == 0, "invalid animation time remains at rest");
+        for (int cooldown : new int[]{30, 100}) {
+            check(Scp173Presentation.strikeStarted(50, 0, 51, cooldown), "both recovery lengths start an immediate strike gesture");
+            check(!Scp173Presentation.strikeStarted(51, cooldown, 52, cooldown - 1), "timer corrections do not restart the gesture");
+        }
+        check(Scp173Presentation.strikeStarted(70, 1, 71, 30)
+                && Scp173Presentation.strikeStarted(70, 1, 71, 100), "next strike animates at the exact recovery boundary");
+        check(!Scp173Presentation.strikeStarted(70, 1, 71, 0)
+                && !Scp173Presentation.strikeStarted(71, 0, 70, 30), "idle and old packets do not start a gesture");
         check(Scp173Presentation.blinkClosure(10) == 0 && Scp173Presentation.blinkClosure(0) == 0, "blink starts and ends open");
         check(Scp173Presentation.blinkClosure(9) == 0.5F && Scp173Presentation.blinkClosure(1) == 0.5F, "eyelids move symmetrically");
         check(Scp173Presentation.blinkClosure(8) == 1 && Scp173Presentation.blinkClosure(2) == 1, "eyes fully shut during middle six ticks");
         check(Scp173Presentation.blinkClosure(Double.NaN) == 0, "invalid blink timing remains open");
+        check(Scp173Presentation.blinkClosure(16, 16) == 0 && Scp173Presentation.blinkClosure(0, 16) == 0,
+                "enhanced blink starts and ends open");
+        check(Scp173Presentation.blinkClosure(15, 16) == 0.5F && Scp173Presentation.blinkClosure(1, 16) == 0.5F,
+                "enhanced blink keeps the ordinary eyelid speed");
+        for (int remaining = 2; remaining <= 14; remaining++) {
+            check(Scp173Presentation.blinkClosure(remaining, 16) == 1,
+                    "enhanced blink stays closed throughout the longer middle phase");
+        }
+        check(Scp173Presentation.blinkClosure(17, 16) == 0 && Scp173Presentation.blinkClosure(1, 0) == 0,
+                "invalid enhanced timing remains open");
+        Scp173StatusSyncTest.run();
+        Scp173GeometryTransformTest.run();
         System.out.println("SCP-173 rules: " + checks + " checks passed.");
     }
 

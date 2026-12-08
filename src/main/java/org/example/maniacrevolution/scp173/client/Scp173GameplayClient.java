@@ -36,6 +36,7 @@ public final class Scp173GameplayClient {
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, "key.categories.maniacrev");
     private static final InputConstants.Key TENSION_BUTTON = InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
     private static Scp173StatusPacket state;
+    private static final Scp173HudState HUD = new Scp173HudState();
     private static Object player, level;
     private static long strikeTick = -1;
     private Scp173GameplayClient() {}
@@ -45,8 +46,9 @@ public final class Scp173GameplayClient {
                 || packet.tick() > mc.level.getGameTime() + 20 || !Double.isFinite(packet.meter() + packet.pressure() + packet.light() + packet.cost())) return;
         if (player != mc.player || level != mc.level) reset();
         if (state != null && packet.tick() < state.tick()) return;
-        if (state != null && packet.statue() && packet.melee() > state.melee() && packet.melee() <= 100)
-            strikeTick = packet.tick() - (100 - packet.melee());
+        if (state != null && packet.statue() && org.example.maniacrevolution.scp173.Scp173Presentation.strikeStarted(
+                state.tick(), state.melee(), packet.tick(), packet.melee())) strikeTick = packet.tick();
+        HUD.accept(packet);
         state = packet; player = mc.player; level = mc.level;
         Scp173PlayerForm.update(mc.player.getUUID(), packet.statue());
     }
@@ -67,7 +69,7 @@ public final class Scp173GameplayClient {
     }
     private static int age() { return valid() ? (int) Math.max(0, Minecraft.getInstance().level.getGameTime() - state.tick()) : 0; }
     public static int meleeCooldown() { return statue() ? Math.max(0, state.melee() - age()) : 0; }
-    public static double lightCooldown() { return statue() ? Math.max(0, state.light()) : 0; }
+    public static double lightCooldown() { return statue() ? Math.max(0, state.light() - age()) : 0; }
     public static int lightDuration() { return statue() ? Math.max(0, state.lightDuration() - age()) : 0; }
     public static float lightCost() { return statue() ? state.cost() : 10; }
     public static float strikeReach(float partial) {
@@ -116,7 +118,7 @@ public final class Scp173GameplayClient {
         var g = e.getGuiGraphics();
         int width = mc.getWindow().getGuiScaledWidth(), height = mc.getWindow().getGuiScaledHeight();
         Scp173BlinkOverlay.mask(g, width, height, closure(e.getPartialTick()));
-        if (!mc.options.hideGui) renderTopPanel(g, width);
+        if (!mc.options.hideGui) renderTopPanel(g, width, e.getPartialTick());
         g.flush();
     }
 
@@ -129,7 +131,7 @@ public final class Scp173GameplayClient {
         // Eye closure also covers third person; the status panel is rendered above it.
         Scp173BlinkOverlay.mask(g, width, height, closure(e.getPartialTick()));
         if (!mc.options.hideGui && mc.screen == null) {
-            renderTopPanel(g, width);
+            renderTopPanel(g, width, e.getPartialTick());
             if (statue()) {
                 int x = width / 2, y = height / 2;
                 if (mc.options.getCameraType().isFirstPerson()) {
@@ -149,22 +151,24 @@ public final class Scp173GameplayClient {
             }
         }
     }
-    private static void renderTopPanel(GuiGraphics g, int width) {
+    private static void renderTopPanel(GuiGraphics g, int width, float partialTick) {
         if (survivor() && state.blinkEnabled()) {
-            Scp173BlinkOverlay.panel(g, width, state.meter(), state.pressure(), BLINK.getTranslatedKeyMessage());
+            double tick = Minecraft.getInstance().level.getGameTime() + partialTick;
+            Scp173BlinkOverlay.panel(g, width, HUD.meter(tick), HUD.pressure(tick), BLINK.getTranslatedKeyMessage());
         } else if (statue()) {
-            renderTension(g, width);
+            renderTension(g, width, partialTick);
         }
     }
 
-    private static void renderTension(GuiGraphics g, int width) {
+    private static void renderTension(GuiGraphics g, int width, float partialTick) {
         var font = Minecraft.getInstance().font;
+        double tick = Minecraft.getInstance().level.getGameTime() + partialTick;
         int center = width / 2;
         boolean ready = state.tension() >= Scp173AbilityState.TENSION_TICKS;
         int tensionColor = ready ? 0xFFFFBE73 : 0xFFBB694E;
-        int tensionWidth = 120 * state.tension() / Scp173AbilityState.TENSION_TICKS;
-        int momentumWidth = 120 * state.momentum() / Scp173AbilityState.MOMENTUM_TICKS;
-        int speedBonus = Math.round(50F * state.momentum() / Scp173AbilityState.MOMENTUM_TICKS);
+        int tensionWidth = (int) (120 * HUD.tension(tick) / Scp173AbilityState.TENSION_TICKS);
+        int momentumWidth = (int) (120 * HUD.momentum(tick) / Scp173AbilityState.MOMENTUM_TICKS);
+        int speedBonus = (int) Math.round(50 * HUD.momentum(tick) / Scp173AbilityState.MOMENTUM_TICKS);
         g.fill(center - 67, 24, center + 67, 59, 0xD016171A);
         g.drawCenteredString(font, Component.translatable("hud.maniacrev.scp173.tension",
                 TENSION_BUTTON.getDisplayName()), center, 28, tensionColor);
@@ -176,7 +180,8 @@ public final class Scp173GameplayClient {
         g.fill(center - 60, 55, center - 60 + momentumWidth, 57, 0xFFD0C2A2);
     }
     private static float closure(float partial) {
-        return survivor() ? org.example.maniacrevolution.scp173.Scp173Presentation.blinkClosure(state.blink() - age() - partial) : 0;
+        return survivor() ? org.example.maniacrevolution.scp173.Scp173Presentation.blinkClosure(
+                state.blink() - age() - partial, state.blinkDuration()) : 0;
     }
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void hiddenGuiBlink(RenderLevelStageEvent event) {
@@ -227,7 +232,7 @@ public final class Scp173GameplayClient {
     public static void fogColor(ViewportEvent.ComputeFogColor event) {
         if (survivor() && state.blackout() > age()) { event.setRed(0); event.setGreen(0); event.setBlue(0); }
     }
-    private static void reset() { state = null; player = level = null; strikeTick = -1; }
+    private static void reset() { state = null; player = level = null; strikeTick = -1; HUD.reset(); }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { reset(); }
     @Mod.EventBusSubscriber(modid = Maniacrev.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
     public static final class Keys {

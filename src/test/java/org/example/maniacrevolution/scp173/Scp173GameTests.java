@@ -42,6 +42,64 @@ public final class Scp173GameTests {
     }
 
     @GameTest(template = "scp173_empty", batch = "scp173", timeoutTicks = 40)
+    public static void visibilityCacheIsScopedAndPoseChangesRemainFresh(GameTestHelper h) {
+        var board = h.getLevel().getScoreboard();
+        var objective = board.getObjective("phaseGame");
+        if (objective == null) objective = board.addObjective("phaseGame", ObjectiveCriteria.DUMMY,
+                Component.literal("phase"), ObjectiveCriteria.RenderType.INTEGER);
+        var phase = board.getOrCreatePlayerScore("game", objective);
+        int previous = phase.getScore(); phase.setScore(1);
+        var statue = player(h, "scp_cache_body", "maniac", 2, 2, 8);
+        var observer = player(h, "scp_cache_eye", "survivors", 2, 2, 2);
+        setManiacClass(statue, 13);
+        float yaw = (float) Math.toDegrees(Math.atan2(statue.getX() - observer.getX(), statue.getZ() - observer.getZ()));
+        observer.setYRot(-yaw); observer.setXRot(0);
+        try {
+            try (var update = Scp173Vision.beginUpdate()) {
+                h.assertTrue(Scp173Vision.sees(observer, statue), "observer sees the exposed model");
+                Scp173GameplayManager.observers(statue);
+                Scp173Manager.held(statue);
+                h.assertTrue(update.computations(observer, statue) == 1, "blink, count and hold reuse one pair visibility result");
+                observer.setYRot(observer.getYRot() + 180);
+                h.assertTrue(!Scp173Vision.sees(observer, statue) && update.computations(observer, statue) == 2,
+                        "a new observer rotation invalidates the pair result immediately");
+                observer.setYRot(-yaw);
+                h.assertTrue(Scp173Vision.sees(observer, statue), "turning back recomputes the pair");
+            }
+            for (int x = 0; x < 6; x++) for (int y = 0; y < 7; y++) h.setBlock(x, y, 5, Blocks.STONE);
+            h.assertTrue(!Scp173Vision.sees(observer, statue), "input outside the update gets a fresh block trace at the same game time");
+            try (var update = Scp173Vision.beginUpdate()) {
+                h.assertTrue(!Scp173Vision.sees(observer, statue) && update.computations(observer, statue) == 1,
+                        "the next update does not reuse an old visibility decision");
+            }
+            statue.setPos(statue.position().add(0.25, 0, 0));
+            observer.setPos(statue.position().add(1000, 0, 0));
+            try (var update = Scp173Vision.beginUpdate()) {
+                h.assertTrue(!Scp173Vision.sees(observer, statue) && update.transformedModels() == 0,
+                        "a distant statue is rejected before rebuilding all world samples");
+            }
+            observer.setPos(statue.position().add(0, 0, 3));
+            observer.setYRot(180);
+            try (var update = Scp173Vision.beginUpdate()) {
+                Scp173Vision.sees(observer, statue);
+                observer.setYRot(175);
+                Scp173Vision.sees(observer, statue);
+                h.assertTrue(update.transformedModels() == 1, "observer changes reuse the unchanged model pose");
+                statue.setYRot(statue.getYRot() + 45);
+                Scp173Vision.sees(observer, statue);
+                h.assertTrue(update.transformedModels() == 2, "statue pose changes rebuild the world samples");
+            }
+            h.succeed();
+        } finally {
+            phase.setScore(previous);
+            for (var p : new FakePlayer[]{statue, observer}) {
+                Scp173Vision.forget(p); p.discard(); board.removePlayerFromTeam(p.getScoreboardName());
+            }
+            Scp173Manager.held(statue);
+        }
+    }
+
+    @GameTest(template = "scp173_empty", batch = "scp173", timeoutTicks = 40)
     public static void mineAttackRespectsGazeAndMeleeCooldown(GameTestHelper h) {
         var scoreboard = h.getLevel().getScoreboard();
         var objective = scoreboard.getObjective("phaseGame");
@@ -133,13 +191,23 @@ public final class Scp173GameTests {
             Scp173GameplayManager.input(statue, Action.TENSION);
             h.assertTrue(Scp173Manager.held(statue) && !Scp173GameplayManager.blinking(observers[3]),
                     "partial charge cannot force a blink");
-            var match = java.util.List.<net.minecraft.server.level.ServerPlayer>of(statue, observers[3], downed, outside);
+            var match = java.util.List.<net.minecraft.server.level.ServerPlayer>of(statue, observers[0], observers[3], downed, outside);
             Scp173GameplayManager.update(match);
             outside.setYRot(0);
+            observers[0].setYRot(0);
+            h.assertTrue(Scp173GameplayManager.observers(statue) == 2,
+                    "fresh rotation adds a second observer; downed and distant survivors do not count");
             Scp173GameplayManager.input(statue, Action.TENSION);
             h.assertTrue(!Scp173Manager.held(statue) && Scp173GameplayManager.blinking(observers[3])
                     && Scp173GameplayManager.blinking(observers[0]) && Scp173GameplayManager.blinking(downed)
                     && !Scp173GameplayManager.blinking(outside), "forces nearby survivors to blink regardless of gaze");
+            long now = h.getLevel().getGameTime();
+            for (var survivor : new FakePlayer[]{observers[0], observers[1], observers[3], downed}) {
+                var blink = blinkState(survivor);
+                h.assertTrue(blink.duration() == 16 && blink.remaining(now) == 16
+                        && blink.remaining(now + 10) == 6 && blink.remaining(now + 16) == 0,
+                        "all affected survivors receive the same 0.8-second window selected before any eyes close");
+            }
             h.assertTrue(Math.abs(speed.getValue() / baseSpeed - 2.0) < 1e-8, "release immediately enables full speed");
             Scp173GameplayManager.update(match);
             h.assertTrue(Scp173GameplayManager.blinking(downed), "forced blink persists for downed survivors");
@@ -493,6 +561,38 @@ public final class Scp173GameTests {
             statue.discard(); observer.discard();
             scoreboard.removePlayerFromTeam(statue.getScoreboardName());
             scoreboard.removePlayerFromTeam(observer.getScoreboardName());
+        }
+    }
+
+    @GameTest(template = "scp173_empty", batch = "scp173", timeoutTicks = 40)
+    public static void statusPacketPreservesBlinkDuration(GameTestHelper h) {
+        for (int duration : new int[]{10, 16}) {
+            var packet = new org.example.maniacrevolution.network.packets.Scp173StatusPacket(
+                    h.getLevel().dimension().location(), 1234, true, duration, duration, 0.75, 0.25, 4,
+                    true, true, 75, 120.5, 7.5f, 6, 9, 180, 159);
+            var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+            try {
+                packet.encode(buffer);
+                var decoded = org.example.maniacrevolution.network.packets.Scp173StatusPacket.decode(buffer);
+                h.assertTrue(packet.equals(decoded) && buffer.readableBytes() == 0,
+                        "normal and enhanced blink durations round-trip without shifting the other status fields");
+            } finally {
+                buffer.release();
+            }
+        }
+        h.succeed();
+    }
+
+    private static Scp173BlinkState blinkState(FakePlayer observer) {
+        try {
+            var field = Scp173GameplayManager.class.getDeclaredField("OBSERVERS");
+            field.setAccessible(true);
+            var record = ((java.util.Map<?, ?>) field.get(null)).get(observer.getUUID());
+            var state = record.getClass().getDeclaredMethod("state");
+            state.setAccessible(true);
+            return (Scp173BlinkState) state.invoke(record);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
         }
     }
 

@@ -58,11 +58,11 @@ public class ComputerBreakerPerk extends Perk {
             return;
         }
 
-        float progressBefore = HackManager.get().getProgress(targetId);
+        float progressBefore = HackManager.get().getLiveProgress(targetId);
         boolean success = HackManager.get().rollbackComputerById(player, targetId, ROLLBACK_PERCENT);
 
         if (success) {
-            float progressAfter = HackManager.get().getProgress(targetId);
+            float progressAfter = HackManager.get().getLiveProgress(targetId);
             float maxPts = HackConfig.HACK_POINTS_REQUIRED;
 
             player.displayClientMessage(

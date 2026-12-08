@@ -1,0 +1,18 @@
+// Isolate Death's passive integration checks from other tests' shared match phase.
+allprojects {
+    afterEvaluate {
+        def testDirectory = project.file('build/death-sense-gametest')
+        minecraft.runs.gameTestServer {
+            workingDirectory testDirectory
+            property 'forge.enabledGameTestNamespaces', 'death_sense_tests'
+        }
+        tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+            doFirst {
+                project.copy {
+                    from project.file('src/test/resources/gameteststructures/scp173_empty.snbt')
+                    into new File(testDirectory, 'gameteststructures')
+                }
+            }
+        }
+    }
+}

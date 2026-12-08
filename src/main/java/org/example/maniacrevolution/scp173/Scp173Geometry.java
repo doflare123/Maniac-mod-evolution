@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 
@@ -18,6 +19,9 @@ public final class Scp173Geometry {
     private static final List<Vec3> SURFACE = load();
     public static final double CENTER_Y = (SURFACE.stream().mapToDouble(v -> v.y).min().orElseThrow()
             + SURFACE.stream().mapToDouble(v -> v.y).max().orElseThrow()) / 2;
+    static final double RADIUS = Math.sqrt(SURFACE.stream()
+            .mapToDouble(v -> v.x * v.x + (v.y - CENTER_Y) * (v.y - CENTER_Y) + v.z * v.z).max().orElseThrow());
+    record WorldSurface(List<Vec3> points, AABB bounds) {}
     private Scp173Geometry() {}
 
     public static List<Vec3> surface() { return SURFACE; }
@@ -38,6 +42,27 @@ public final class Scp173Geometry {
         double angle = Math.toRadians(180.0 - yaw);
         double cos = Math.cos(angle), sin = Math.sin(angle);
         return feet.add(local.x * cos + local.z * sin, local.y, -local.x * sin + local.z * cos);
+    }
+
+    /** One rigid transform per pose: trigonometry is shared by every surface sample. */
+    static WorldSurface worldSurface(Vec3 feet, float yaw, float swim, float pitch, boolean inWater) {
+        double angle = Math.toRadians(swimAngle(swim, pitch, inWater));
+        double swimCos = Math.cos(angle), swimSin = Math.sin(angle), center = swimCenter(swim);
+        double turn = Math.toRadians(180.0 - yaw), cos = Math.cos(turn), sin = Math.sin(turn);
+        double minX = Double.POSITIVE_INFINITY, minY = minX, minZ = minX;
+        double maxX = Double.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
+        List<Vec3> points = new ArrayList<>(SURFACE.size());
+        for (Vec3 local : SURFACE) {
+            double y = local.y - CENTER_Y;
+            double rotatedY = y * swimCos - local.z * swimSin + center;
+            double rotatedZ = y * swimSin + local.z * swimCos;
+            Vec3 point = new Vec3(feet.x + local.x * cos + rotatedZ * sin, feet.y + rotatedY,
+                    feet.z - local.x * sin + rotatedZ * cos);
+            points.add(point);
+            minX = Math.min(minX, point.x); minY = Math.min(minY, point.y); minZ = Math.min(minZ, point.z);
+            maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y); maxZ = Math.max(maxZ, point.z);
+        }
+        return new WorldSurface(List.copyOf(points), new AABB(minX, minY, minZ, maxX, maxY, maxZ));
     }
 
     private static List<Vec3> load() {

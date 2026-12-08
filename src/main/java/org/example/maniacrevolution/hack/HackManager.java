@@ -76,7 +76,19 @@ public class HackManager {
 
     /** Блокирует компьютер на durationSec секунд */
     public void blockComputer(int computerId, int durationSec, net.minecraft.server.MinecraftServer server) {
+        float progress = getLiveProgress(computerId);
         blockedComputers.put(computerId, System.currentTimeMillis() + durationSec * 1000L);
+        for (var entry : activeSessions.entrySet()) {
+            HackSession session = entry.getValue();
+            if (session.computerId != computerId) continue;
+            session.cancel();
+            activeSessions.remove(entry.getKey(), session);
+        }
+        hackProgress.put(computerId, progress);
+        if (server != null) {
+            updateComputerDisplays(server, computerId, progress, isHacked(computerId));
+            syncProgress(server);
+        }
         setBlockedFlag(computerId, true, server);
         // Запланируем снятие флага — через отдельный тик
     }
@@ -96,12 +108,13 @@ public class HackManager {
     public int getMostProgressedComputer() {
         int bestId = -1;
         float bestProgress = 0f;
-        for (var entry : hackProgress.entrySet()) {
-            int id = entry.getKey();
-            float progress = entry.getValue();
+        Set<Integer> candidates = new HashSet<>(hackProgress.keySet());
+        for (HackSession session : activeSessions.values()) candidates.add(session.computerId);
+        for (int id : candidates) {
+            float progress = getLiveProgress(id);
             if (Boolean.TRUE.equals(hackedComputers.get(id))) continue;
             if (isBlocked(id)) continue;
-            if (progress > bestProgress) {
+            if (progress > bestProgress || progress > 0f && progress == bestProgress && id < bestId) {
                 bestProgress = progress;
                 bestId = id;
             }
@@ -236,7 +249,7 @@ public class HackManager {
     public boolean rollbackComputerById(ServerPlayer player, int computerId, float rollbackPercent) {
         if (Boolean.TRUE.equals(hackedComputers.get(computerId))) return false;
 
-        float current = hackProgress.getOrDefault(computerId, 0f);
+        float current = getLiveProgress(computerId);
         if (current <= 0f) return false;
 
         float rollback = HackConfig.HACK_POINTS_REQUIRED * rollbackPercent;
@@ -248,21 +261,13 @@ public class HackManager {
         for (HackSession session : activeSessions.values()) {
             if (session.computerId == computerId) {
                 session.currentPoints = newProgress;
-                break;
             }
         }
 
         // Обновляем BlockEntity
         if (player.getServer() != null) {
-            for (BlockPos pos : ComputerBlockEntity.getTrackedPositions()) {
-                for (var level : player.getServer().getAllLevels()) {
-                    if (level.getBlockEntity(pos) instanceof ComputerBlockEntity be
-                            && be.getComputerId() == computerId) {
-                        be.setHackProgress(newProgress / HackConfig.HACK_POINTS_REQUIRED);
-                        be.setChanged();
-                    }
-                }
-            }
+            updateComputerDisplays(player.getServer(), computerId, newProgress, false);
+            syncProgress(player.getServer());
         }
         return true;
     }

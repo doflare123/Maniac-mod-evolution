@@ -83,7 +83,9 @@ public final class WardenCombatManager {
         var s = session(p); var c = s.cycle; long now = p.level().getGameTime();
         boolean wasCharging = c.charging();
         switch (packet.action()) {
-            case MELEE -> { if (p.containerMenu == p.inventoryMenu && c.melee(now)) melee(p); }
+            case MELEE -> {
+                if (p.containerMenu == p.inventoryMenu && c.melee(now) && !melee(p)) c.missedMelee(now);
+            }
             case START -> { if (hands(p) && !interaction(p) && c.start(now, packet.token())) WardenAnimationSync.combat(p, WardenAnimationTimeline.Action.CHARGE); }
             case CANCEL -> c.cancel(packet.token());
             case KEEP_ALIVE -> { if (hands(p)) c.keepAlive(now, packet.token()); }
@@ -103,7 +105,7 @@ public final class WardenCombatManager {
     private static Vec3 wall(ServerPlayer p, Vec3 a, Vec3 b) {
         return p.level().clip(new ClipContext(a, b, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getLocation();
     }
-    private static void melee(ServerPlayer p) {
+    private static boolean melee(ServerPlayer p) {
         Vec3 start = p.getEyePosition(), end = wall(p, start, start.add(p.getLookAngle().scale(WardenCombatRules.MELEE_RANGE)));
         LivingEntity nearest = null; double distance = start.distanceToSqr(end);
         for (var e : p.level().getEntitiesOfClass(LivingEntity.class, new AABB(start, end).inflate(0.2), e -> e != p && e.isAlive() && e.isPickable())) {
@@ -116,8 +118,9 @@ public final class WardenCombatManager {
         p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
         WardenAnimationSync.combat(p, WardenAnimationTimeline.Action.ATTACK);
         WardenNoiseManager.combatNoise(p, p.position(), 0.6F, 16);
+        boolean contact = nearest != null && target(nearest);
         boolean landed = false;
-        if (nearest != null && target(nearest)) {
+        if (contact) {
             authorized = p;
             try {
                 if (!MinecraftForge.EVENT_BUS.post(new AttackEntityEvent(p, nearest))) {
@@ -129,6 +132,7 @@ public final class WardenCombatManager {
         p.serverLevel().playSound(null, p.blockPosition(), landed ? SoundEvents.WARDEN_ATTACK_IMPACT : SoundEvents.PLAYER_ATTACK_SWEEP,
                 SoundSource.PLAYERS, landed ? 1.2F : 0.8F, landed ? 0.9F : 0.65F);
         ModNetworking.sendToPlayer(new WardenMeleeFeedbackPacket(p.level().dimension().location(), p.level().getGameTime(), landed), p);
+        return contact;
     }
     @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
     public static void vanillaAttack(AttackEntityEvent e) {

@@ -1,0 +1,20 @@
+// Isolated network integration checks using the scp173_status_tests namespace.
+// Add -Pscp173StatusRegression to run the regular suite in its own world instead.
+allprojects {
+    afterEvaluate {
+        def regression = project.hasProperty('scp173StatusRegression')
+        def testDirectory = project.file(regression ? 'build/scp173-status-regression' : 'build/scp173-status-gametest')
+        minecraft.runs.gameTestServer {
+            workingDirectory testDirectory
+            property 'forge.enabledGameTestNamespaces', regression ? 'maniacrev' : 'scp173_status_tests'
+        }
+        tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+            doFirst {
+                project.copy {
+                    from project.file('src/test/resources/gameteststructures/scp173_empty.snbt')
+                    into new File(testDirectory, 'gameteststructures')
+                }
+            }
+        }
+    }
+}

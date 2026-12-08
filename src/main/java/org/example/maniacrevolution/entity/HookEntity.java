@@ -1,6 +1,7 @@
 package org.example.maniacrevolution.entity;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -17,6 +18,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.*;
 import net.minecraftforge.network.NetworkHooks;
 import org.example.maniacrevolution.effect.ModEffects;
@@ -38,11 +40,15 @@ public class HookEntity extends Projectile {
             SynchedEntityData.defineId(HookEntity.class, EntityDataSerializers.BOOLEAN);
     public static final double MAX_DISTANCE = 24.0;
     private static final double PULL_SPEED = 1.0;
+    private static final int STALLED_PULL_TICKS = 20;
+    private static final double MIN_PULL_PROGRESS = 0.05;
 
     private Vec3 interpolationTarget;
     private int interpolationSteps;
     private double distanceTraveled = 0;
     private int returnTimer = 0;
+    private double closestPullDistance = Double.POSITIVE_INFINITY;
+    private int stalledPullTicks;
     @Nullable
     private UUID ownerUUID;
     @Nullable
@@ -142,7 +148,7 @@ public class HookEntity extends Projectile {
 
         // Проверяем захваченную цель
         if (hookedEntity != null) {
-            if (!hookedEntity.isAlive() || hookedEntity.isRemoved()) {
+            if (!hookedEntity.isAlive() || hookedEntity.isRemoved() || hookedEntity.level() != level()) {
                 hookedEntity = null;
                 this.entityData.set(DATA_HOOKED_ENTITY, -1);
                 this.startReturning();
@@ -159,10 +165,12 @@ public class HookEntity extends Projectile {
             handleReturn(owner);
         }
 
-        // Проверяем дистанцию до владельца
+        if (isRemoved()) return;
+
+        // Без цели достаточно вернуть сам крюк; захват завершается только по позиции жертвы.
         updateFlightRotation();
         double distanceToOwner = this.distanceToSqr(owner);
-        if (isReturning && distanceToOwner < 1.0) {
+        if (isReturning && hookedEntity == null && distanceToOwner < 1.0) {
             finishReturn();
         }
     }
@@ -205,27 +213,40 @@ public class HookEntity extends Projectile {
 
     private void handleReturn(Player owner) {
         Vec3 ownerPos = owner.position().add(0, owner.getEyeHeight() / 2, 0);
-        Vec3 hookPos = this.position();
-        Vec3 direction = ownerPos.subtract(hookPos).normalize();
-
-        // Двигаем хук обратно
-        this.setDeltaMovement(direction.scale(Math.min(PULL_SPEED, ownerPos.distanceTo(hookPos))));
-        Vec3 nextPos = hookPos.add(this.getDeltaMovement());
-        this.setPos(nextPos);
-
-        // Если есть захваченная цель - притягиваем её
-        if (hookedEntity != null && hookedEntity.isAlive()) {
+        if (hookedEntity != null) {
             Vec3 targetPos = hookedEntity.position();
+            Vec3 attachment = hookedEntity.getBoundingBox().getCenter();
+            // Keep the head and chain attached to the target while vanilla collision resolves the pull.
+            this.setPos(attachment);
+            this.setDeltaMovement(ownerPos.subtract(attachment).normalize().scale(PULL_SPEED));
+
+            double distanceSquared = hookedEntity.distanceToSqr(owner);
+            double distance = Math.sqrt(distanceSquared);
+            boolean arrived = distanceSquared < 2.0
+                    && level().clip(new ClipContext(attachment, ownerPos, ClipContext.Block.COLLIDER,
+                            ClipContext.Fluid.NONE, hookedEntity)).getType() == HitResult.Type.MISS;
+            if (arrived) {
+                finishReturn();
+                return;
+            }
+            if (closestPullDistance - distance >= MIN_PULL_PROGRESS) {
+                closestPullDistance = distance;
+                stalledPullTicks = 0;
+            } else if (++stalledPullTicks >= STALLED_PULL_TICKS) {
+                owner.displayClientMessage(Component.literal("§eКрюк: цель не удалось притянуть. Захват прерван."), true);
+                discard();
+                return;
+            }
             Vec3 pullDirection = ownerPos.subtract(targetPos).normalize();
 
             // Притягиваем цель к владельцу
             hookedEntity.setDeltaMovement(pullDirection.scale(PULL_SPEED));
             hookedEntity.hurtMarked = true;
-
-            // Проверяем достижение владельца
-            if (hookedEntity.distanceToSqr(owner) < 2.0) {
-                finishReturn();
-            }
+        } else {
+            Vec3 hookPos = this.position();
+            Vec3 direction = ownerPos.subtract(hookPos).normalize();
+            this.setDeltaMovement(direction.scale(Math.min(PULL_SPEED, ownerPos.distanceTo(hookPos))));
+            this.setPos(hookPos.add(this.getDeltaMovement()));
         }
 
         returnTimer++;

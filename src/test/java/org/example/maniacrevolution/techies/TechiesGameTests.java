@@ -295,7 +295,7 @@ public final class TechiesGameTests {
         }
         h.succeed();
     }
-    @GameTest(template="scp173_empty",batch="techies",timeoutTicks=40)
+    @GameTest(template="scp173_empty",batch="techies",timeoutTicks=40,setupTicks=5)
     public static void legalHitWindowAndRange(GameTestHelper h) {
         try(var s=new Scenario(h)) {
             var mine=new TechiesManager.Mine(990,s.owner,s.support,MineType.RED); mine.placed=true; mine.started=s.tick; add(mine);
@@ -306,7 +306,9 @@ public final class TechiesGameTests {
             s.enemy.setPos(mine.center.x,mine.center.y,mine.center.z+1); mine.started=s.tick-4;
             TechiesManager.action(s.enemy,TechiesActionPacket.HIT,mine.id); h.assertTrue(mines().containsKey(mine.id),"tick four is irreversible");
             mine.started=s.tick-3; TechiesManager.action(s.enemy,TechiesActionPacket.HIT,mine.id);
-            h.assertTrue(!mines().containsKey(mine.id) && s.enemy.getHealth()==20,"one legal hit in tick three destroys without explosion");
+            h.assertTrue(!mines().containsKey(mine.id) && s.enemy.getHealth()==20,
+                    "one legal hit in tick three destroys without explosion: tick="+s.tick+", started="+mine.started
+                            +", present="+mines().containsKey(mine.id)+", health="+s.enemy.getHealth());
             var weak=new TechiesManager.Mine(992,s.owner,s.support,MineType.BLUE); weak.placed=true; weak.started=s.tick; add(weak);
             TechiesManager.action(s.enemy,TechiesActionPacket.HIT,weak.id);
             h.assertTrue(!mines().containsKey(weak.id),"weak but legal vanilla swing also destroys a mine; no invented strength threshold");

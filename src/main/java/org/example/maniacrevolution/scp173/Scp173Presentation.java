@@ -7,10 +7,18 @@ import java.util.List;
 public final class Scp173Presentation {
     public record Pixel(int x, int y, int color) {}
     private Scp173Presentation() {}
-    /** Two ticks closing, six closed, two opening: total half a second. */
+    /** Compare server clocks so either cooldown length starts one gesture, not a late one. */
+    public static boolean strikeStarted(long previousTick, int previousCooldown, long tick, int cooldown) {
+        return cooldown > 0 && tick >= previousTick && tick - previousTick >= Math.max(0, previousCooldown);
+    }
+    /** Two ticks closing, six closed, two opening for a normal blink. */
     public static float blinkClosure(double remaining) {
-        if (!Double.isFinite(remaining) || remaining <= 0 || remaining > Scp173BlinkState.DURATION) return 0;
-        double amount = Math.max(0, Math.min(1, Math.min((Scp173BlinkState.DURATION - remaining) / 2, remaining / 2)));
+        return blinkClosure(remaining, Scp173BlinkState.DURATION);
+    }
+    /** Longer forced blinks extend the closed phase, keeping eyelid motion unchanged. */
+    public static float blinkClosure(double remaining, int duration) {
+        if (!Double.isFinite(remaining) || duration <= 0 || remaining <= 0 || remaining > duration) return 0;
+        double amount = Math.max(0, Math.min(1, Math.min((duration - remaining) / 2, remaining / 2)));
         return (float) (amount * amount * (3 - 2 * amount));
     }
     public static List<Pixel> reticle(boolean target, boolean held, boolean cooling) {

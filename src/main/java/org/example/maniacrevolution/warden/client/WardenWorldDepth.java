@@ -9,7 +9,9 @@ final class WardenWorldDepth {
     private RenderTarget snapshot;
     private boolean ready;
     boolean ready() { return ready; }
+    void invalidate() { ready = false; }
     void capture(RenderTarget world) {
+        ready = false;
         if (snapshot == null || snapshot.width != world.width || snapshot.height != world.height
                 || snapshot.isStencilEnabled() != world.isStencilEnabled()) {
             clear();

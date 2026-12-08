@@ -44,6 +44,7 @@ public final class WardenVisionPrototype {
     private static final WardenDynamicScene DYNAMIC = new WardenDynamicScene();
     private static final WardenSceneBuffers BUFFERS = new WardenSceneBuffers();
     private static final WardenWorldDepth WORLD_DEPTH = new WardenWorldDepth();
+    private static final java.nio.ByteBuffer COLOR_MASK = org.lwjgl.BufferUtils.createByteBuffer(4);
     private static final WardenNoiseSurfaces DISTANT_SURFACES = new WardenNoiseSurfaces();
     private static WardenSurfaceCache scentOwner;
     private static long scentRevision = -1, scentDynamicRevision = -1;
@@ -397,7 +398,8 @@ public final class WardenVisionPrototype {
             camera = event.getCamera().getPosition();
             right = event.getCamera().rotation().transform(new Vector3f(1, 0, 0));
             up = event.getCamera().rotation().transform(new Vector3f(0, 1, 0));
-            WORLD_DEPTH.capture(Minecraft.getInstance().getMainRenderTarget());
+            if (hasVisuals()) WORLD_DEPTH.capture(Minecraft.getInstance().getMainRenderTarget());
+            else WORLD_DEPTH.invalidate();
             frustum = new net.minecraft.client.renderer.culling.Frustum(view, projection);
             frustum.prepare(camera.x, camera.y, camera.z);
             if (!PULSES.isEmpty() || !RINGS.isEmpty())
@@ -441,6 +443,11 @@ public final class WardenVisionPrototype {
         RenderSystem.depthMask(true); RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX); RenderSystem.depthMask(mask);
     }
 
+    private static boolean hasVisuals() {
+        return !PULSES.isEmpty() || !ECHOES.isEmpty() || !NOISE_ECHOES.isEmpty() || !RINGS.isEmpty()
+                || WardenSniffClient.renderable();
+    }
+
     private static void render(float partialTick, boolean prepare) {
         Minecraft mc = Minecraft.getInstance();
         mc.getMainRenderTarget().bindWrite(false);
@@ -452,7 +459,7 @@ public final class WardenVisionPrototype {
         RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         RenderSystem.clearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
         RenderSystem.depthMask(oldDepthMask);
-        if (view == null || (PULSES.isEmpty() && ECHOES.isEmpty() && NOISE_ECHOES.isEmpty() && RINGS.isEmpty() && !WardenSniffClient.renderable())
+        if (view == null || !hasVisuals()
                 || !WORLD_DEPTH.restore(mc.getMainRenderTarget())) return;
         Matrix4f oldProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
         var oldSorting = RenderSystem.getVertexSorting();
@@ -461,7 +468,8 @@ public final class WardenVisionPrototype {
         boolean oldDepth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean oldCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
         boolean oldBlend = GL11.glIsEnabled(GL11.GL_BLEND);
-        var oldColorMask = org.lwjgl.BufferUtils.createByteBuffer(4);
+        var oldColorMask = COLOR_MASK;
+        oldColorMask.clear();
         GL11.glGetBooleanv(GL11.GL_COLOR_WRITEMASK, oldColorMask);
         int oldDepthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
         int oldBlendSrcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);

@@ -6,18 +6,25 @@ public final class Scp173BlinkState {
     private double meter = 1, pressure;
     private long until;
     private boolean forced;
+    private int duration = DURATION;
     public double meter() { return meter; }
     public double pressure() { return pressure; }
+    public int duration() { return duration; }
     public int remaining(long now) { return (int) Math.max(0, until - now); }
     public boolean blink(long now) {
         if (remaining(now) > 0) return false;
         forced = false;
-        meter = 1; until = now + DURATION; return true;
+        duration = DURATION;
+        meter = 1; until = now + duration; return true;
     }
     public void forceBlink(long now) {
+        forceBlink(now, DURATION);
+    }
+    public void forceBlink(long now, int duration) {
         forced = true;
+        this.duration = duration;
         meter = 1;
-        until = now + DURATION;
+        until = now + duration;
     }
     public boolean forcedBlinking(long now) { return forced && remaining(now) > 0; }
     public void tick(long now, boolean looking) {
