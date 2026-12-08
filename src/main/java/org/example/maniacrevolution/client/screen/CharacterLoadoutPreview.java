@@ -40,7 +40,7 @@ final class CharacterLoadoutPreview {
                 addAlchemyIngredient(entries, ModItems.MANIAC_SPEED_FRAGMENT.get().getDefaultInstance(),
                         "Колесо Маквина", "Скорость II на 5 секунд.");
                 addAlchemyIngredient(entries, ModItems.MANIAC_SLOWNESS_FRAGMENT.get().getDefaultInstance(),
-                        "Сердце Лича", "Замедление III на 5 секунд.");
+                        "Сердце Лича", "Замедление 45% на 5 секунд.");
                 addAlchemyIngredient(entries, ModItems.MANIAC_SLOW_FALLING_FRAGMENT.get().getDefaultInstance(),
                         "Перо петуха", "Плавное падение на 30 секунд.");
                 addAlchemyIngredient(entries, ModItems.MANIAC_WEAKNESS_FRAGMENT.get().getDefaultInstance(),

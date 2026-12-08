@@ -9,6 +9,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.GameType;
 import net.minecraftforge.network.NetworkEvent;
+import org.example.maniacrevolution.effect.ModEffects;
 
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -90,11 +91,11 @@ public class ResurrectPlayerPacket {
         // Устанавливаем здоровье (половина)
         target.setHealth(target.getMaxHealth() * 0.5f);
 
-        // Добавляем эффект замедления 2
+        // Сохраняем прежнее замедление 15% и его длительность
         target.addEffect(new MobEffectInstance(
-                MobEffects.MOVEMENT_SLOWDOWN,
-                99999, // 30 секунд
-                0, // Уровень 2
+                ModEffects.SLOWDOWN.get(),
+                99999,
+                14, // Отображаемый уровень 15 = 15%
                 false,
                 false
         ));

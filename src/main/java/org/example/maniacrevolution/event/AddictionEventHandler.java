@@ -20,6 +20,7 @@ import org.example.maniacrevolution.downed.DownedCapability;
 import org.example.maniacrevolution.downed.DownedData;
 import org.example.maniacrevolution.downed.DownedState;
 import org.example.maniacrevolution.game.GameManager;
+import org.example.maniacrevolution.effect.ModEffects;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.SyncAddictionVisibilityPacket;
 
@@ -113,7 +114,7 @@ public class AddictionEventHandler {
     private static void applyStageEffects(ServerPlayer player, int stage) {
         if (stage == 0) {
             player.removeEffect(MobEffects.WEAKNESS);
-            player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            player.removeEffect(ModEffects.SLOWDOWN.get());
             player.removeEffect(MobEffects.DARKNESS);
             return;
         }
@@ -121,9 +122,9 @@ public class AddictionEventHandler {
         player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 60, 0, false, false, false));
 
         if (stage >= 2) {
-            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 0, false, false, false));
+            player.addEffect(new MobEffectInstance(ModEffects.SLOWDOWN.get(), 60, 14, false, false, false));
         } else {
-            player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            player.removeEffect(ModEffects.SLOWDOWN.get());
         }
 
         if (stage >= 3) {

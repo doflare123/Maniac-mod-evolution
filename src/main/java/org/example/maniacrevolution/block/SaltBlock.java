@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.example.maniacrevolution.util.SaltTracker;
+import org.example.maniacrevolution.effect.ModEffects;
 
 public class SaltBlock extends Block {
     protected static final VoxelShape SHAPE = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 1.0D, 16.0D);
@@ -39,7 +40,7 @@ public class SaltBlock extends Block {
     public void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
         if (!level.isClientSide && entity instanceof LivingEntity livingEntity) {
             // Накладываем эффекты на игрока
-            livingEntity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 255, false, false, true)); // Максимальное замедление на 2 секунды
+            livingEntity.addEffect(new MobEffectInstance(ModEffects.SLOWDOWN.get(), 40, 99, false, false, true)); // Замедление 100% на 2 секунды
             livingEntity.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 120, 0, false, false, true)); // Слепота на 6 секунд
 
             // Звук тушения лавы

@@ -199,7 +199,7 @@ public final class DodepovichCasinoManager {
             }
             case COAL -> {
                 player.hurt(player.damageSources().magic(), SLOT_COAL_DAMAGE);
-                player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, SLOT_COAL_SLOW_SECONDS * 20, 0, false, false, true));
+                player.addEffect(new MobEffectInstance(ModEffects.SLOWDOWN.get(), SLOT_COAL_SLOW_SECONDS * 20, 14, false, false, true));
                 player.displayClientMessage(Component.literal("§8Уголь. -1 HP и замедление."), true);
             }
             case SPIDER_EYE -> {
@@ -288,7 +288,7 @@ public final class DodepovichCasinoManager {
         if (maniac != null) {
             player.teleportTo((ServerLevel) maniac.level(), maniac.getX(), maniac.getY(), maniac.getZ(), player.getYRot(), player.getXRot());
         }
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, ELUSIVENESS_BAD_SLOW_SECONDS * 20, 0, false, false, true));
+        player.addEffect(new MobEffectInstance(ModEffects.SLOWDOWN.get(), ELUSIVENESS_BAD_SLOW_SECONDS * 20, 14, false, false, true));
         player.displayClientMessage(Component.literal("§cМонетка Неуловимости подвела: телепорт к маньяку и замедление."), true);
     }
 
@@ -314,7 +314,7 @@ public final class DodepovichCasinoManager {
             player.displayClientMessage(Component.literal("§7Монетка Оков не нашла цель."), true);
             return;
         }
-        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, SHACKLES_SECONDS * 20, 255, false, false, true));
+        target.addEffect(new MobEffectInstance(ModEffects.SLOWDOWN.get(), SHACKLES_SECONDS * 20, 99, false, false, true));
         target.addEffect(new MobEffectInstance(MobEffects.JUMP, SHACKLES_SECONDS * 20, 128, false, false, true));
         String msg = good ? "§aМонетка Оков: ближайший маньяк обездвижен." : "§cМонетка Оков подвела: ты обездвижен.";
         player.displayClientMessage(Component.literal(msg), true);
