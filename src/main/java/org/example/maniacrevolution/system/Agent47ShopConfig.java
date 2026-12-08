@@ -7,6 +7,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
 import org.example.maniacrevolution.util.SelectiveGlowingEffect;
+import org.example.maniacrevolution.effect.ModEffects;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -109,13 +110,13 @@ public class Agent47ShopConfig {
 
         ShopItem slowDebuff = new ShopItem(
                 "debuff_slow",
-                "§bЗамедление I",
-                "§7Замедляет цель на 15 секунд",
+                "§bЗамедление 15%",
+                "§7Замедляет цель на 15% на 15 секунд",
                 50,
                 ShopItemType.DEBUFF_SLOW
         );
         slowDebuff.duration = 15;
-        slowDebuff.amplifier = 0;
+        slowDebuff.amplifier = 14;
         shopItems.add(slowDebuff);
 
         ShopItem weakDebuff = new ShopItem(
@@ -246,7 +247,7 @@ public class Agent47ShopConfig {
                     return false;
                 }
                 target.addEffect(new MobEffectInstance(
-                        MobEffects.MOVEMENT_SLOWDOWN,
+                        ModEffects.SLOWDOWN.get(),
                         item.duration * 20,
                         item.amplifier,
                         false,

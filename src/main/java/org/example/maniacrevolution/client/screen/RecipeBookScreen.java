@@ -65,7 +65,7 @@ public class RecipeBookScreen extends Screen {
                 ModItems.MANIAC_SLOWNESS_FRAGMENT.get().getDefaultInstance(),
                 ModPotions.SLOWNESS_POTION.get(),
                 Component.translatable("potion.effect.slowness"),
-                Component.literal("Замедление III на 5 сек")
+                Component.literal("Замедление 45% на 5 сек")
         ));
 
         recipes.add(new RecipeEntry(

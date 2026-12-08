@@ -25,9 +25,9 @@ public class ModPotions {
     public static final RegistryObject<Potion> SPEED_POTION = POTIONS.register("speed",
             () -> new Potion("speed", new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 100, 1, false, false, true)));
 
-    // Замедление уровень 3 (10 секунд для взрывного)
+    // Замедление 45% (10 секунд для взрывного)
     public static final RegistryObject<Potion> SLOWNESS_POTION = POTIONS.register("slowness",
-            () -> new Potion("slowness", new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 200, 2, false, false, true)));
+            () -> new Potion("slowness", new MobEffectInstance(ModEffects.SLOWDOWN.get(), 200, 44, false, false, true)));
 
     // Плавное падение (30 секунд для взрывного)
     public static final RegistryObject<Potion> SLOW_FALLING_POTION = POTIONS.register("slow_falling",

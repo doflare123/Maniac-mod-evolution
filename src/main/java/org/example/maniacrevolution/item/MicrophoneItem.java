@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
+import org.example.maniacrevolution.effect.ModEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
@@ -24,7 +24,7 @@ import java.util.List;
 /**
  * Микрофон.
  *
- * ПКМ: выпускает музыкальную волну — максимальное замедление (IX)
+ * ПКМ: выпускает музыкальную волну — замедление 100%
  * на всех игроков team "survivors" в радиусе WAVE_RADIUS блоков на STUN_SECS секунды.
  *
  * Стоимость: MANA_COST маны.
@@ -40,8 +40,8 @@ public class MicrophoneItem extends SwordItem implements IItemWithAbility {
     public static final double WAVE_RADIUS   = 5.0;
     public static final int   STUN_SECS      = 3;
     public static final int   STUN_TICKS     = STUN_SECS * 20;     // 60
-    // Slowness IX (амплификатор 8) = максимальное замедление
-    public static final int   SLOWNESS_AMP   = 8;
+    // Отображаемый уровень 100 = замедление 100%
+    public static final int   SLOWNESS_AMP   = 99;
     private static final int DAMAGE = -2;
     private static final float SPEED = -2.4F;
 
@@ -92,7 +92,7 @@ public class MicrophoneItem extends SwordItem implements IItemWithAbility {
 
             // Максимальное замедление на 3 секунды
             target.addEffect(new MobEffectInstance(
-                    MobEffects.MOVEMENT_SLOWDOWN, STUN_TICKS, SLOWNESS_AMP,
+                    ModEffects.SLOWDOWN.get(), STUN_TICKS, SLOWNESS_AMP,
                     false, false, true));
             hit++;
         }

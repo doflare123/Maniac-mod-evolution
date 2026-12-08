@@ -13,6 +13,7 @@ import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.capability.AddictionCapability;
 import org.example.maniacrevolution.capability.AddictionCapabilityProvider;
+import org.example.maniacrevolution.effect.ModEffects;
 
 import java.util.Collection;
 
@@ -62,7 +63,7 @@ public class AddictionCommands {
             cap.resetAddiction();
             // Снимаем дебафы
             p.removeEffect(MobEffects.WEAKNESS);
-            p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            p.removeEffect(ModEffects.SLOWDOWN.get());
             p.removeEffect(MobEffects.DARKNESS);
             cap.syncToClient(p);
             count++;
@@ -97,7 +98,7 @@ public class AddictionCommands {
             if (cap == null) continue;
             cap.resetAll();
             p.removeEffect(MobEffects.WEAKNESS);
-            p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            p.removeEffect(ModEffects.SLOWDOWN.get());
             p.removeEffect(MobEffects.DARKNESS);
             cap.syncToClient(p);
             count++;

@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import org.example.maniacrevolution.effect.ModEffects;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -613,8 +614,8 @@ public class DownedEventHandler {
     }
 
     private static void applyDownedEffects(ServerPlayer player) {
-        // SLOWNESS 255 блокирует ходьбу
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 255, false, false));
+        // Замедление 100% блокирует ходьбу
+        player.addEffect(new MobEffectInstance(ModEffects.SLOWDOWN.get(), 40, 99, false, false));
         // JUMP_BOOST 128 (signed -128) — невозможность прыгнуть
         player.addEffect(new MobEffectInstance(MobEffects.JUMP, 40, 128, false, false));
         player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 400, 0, false, false));
@@ -623,7 +624,7 @@ public class DownedEventHandler {
     }
 
     private static void removeDownedEffects(ServerPlayer player) {
-        player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+        player.removeEffect(ModEffects.SLOWDOWN.get());
         player.removeEffect(MobEffects.JUMP);
         player.removeEffect(MobEffects.BLINDNESS);
         player.removeEffect(MobEffects.WEAKNESS);

@@ -562,14 +562,14 @@ public class GhostPossessionManager {
     }
 
     private static void applyTargetEffects(ServerPlayer target) {
-        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 255, false, false));
+        target.addEffect(new MobEffectInstance(ModEffects.SLOWDOWN.get(), 10, 99, false, false));
         target.addEffect(new MobEffectInstance(MobEffects.JUMP, 10, 128, false, false));
         target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 10, 255, false, false));
         target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 10, 0, false, false));
     }
 
     private static void clearTargetEffects(ServerPlayer target) {
-        target.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+        target.removeEffect(ModEffects.SLOWDOWN.get());
         target.removeEffect(MobEffects.JUMP);
         target.removeEffect(MobEffects.WEAKNESS);
         target.removeEffect(MobEffects.MOVEMENT_SPEED);

@@ -19,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import org.example.maniacrevolution.effect.ModEffects;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.Agent47PurchasePacket;
 import org.example.maniacrevolution.network.packets.Agent47RequestDataPacket;
@@ -525,7 +526,7 @@ public class Agent47TabletScreen extends Screen {
 
         MobEffect effect = switch (item.type) {
             case DEBUFF_GLOW -> MobEffects.GLOWING;
-            case DEBUFF_SLOW -> MobEffects.MOVEMENT_SLOWDOWN;
+            case DEBUFF_SLOW -> ModEffects.SLOWDOWN.get();
             case DEBUFF_WEAK -> MobEffects.WEAKNESS;
             default -> null;
         };

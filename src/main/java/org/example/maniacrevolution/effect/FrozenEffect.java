@@ -5,7 +5,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
@@ -25,9 +24,9 @@ public class FrozenEffect extends MobEffect {
 
         // Накладываем замедление каждый тик чтобы его нельзя было снять
         entity.addEffect(new MobEffectInstance(
-                MobEffects.MOVEMENT_SLOWDOWN,
+                ModEffects.SLOWDOWN.get(),
                 10,       // 0.5 сек — обновляется каждый тик
-                127,      // максимальный уровень = полная остановка
+                99,       // замедление 100% = полная остановка
                 false, false, false
         ));
 
