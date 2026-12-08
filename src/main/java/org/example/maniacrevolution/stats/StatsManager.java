@@ -313,11 +313,8 @@ public final class StatsManager {
         String team = player.getTeam() == null ? "none" : player.getTeam().getName();
         CharacterType type = "survivors".equalsIgnoreCase(team) ? CharacterType.SURVIVOR : CharacterType.MANIAC;
         var data = PlayerDataManager.get(player);
-        int raw = type == CharacterType.SURVIVOR ? data.getSurvivorClassId() : data.getManiacClassId();
-        var objective = player.getScoreboard().getObjective(type == CharacterType.SURVIVOR ? "SurvivorClass" : "ManiacClass");
-        if (objective != null) raw = player.getScoreboard().getOrCreatePlayerScore(player.getScoreboardName(), objective).getScore();
-        final int scoreboardId = raw;
-        String code = CharacterRegistry.getClassesByType(type).stream().filter(c -> c.getScoreboardId() == scoreboardId)
+        int raw = PlayerDataManager.getSelectedClass(player, type);
+        String code = CharacterRegistry.getClassesByType(type).stream().filter(c -> c.getScoreboardId() == raw)
                 .map(CharacterClass::getId).findFirst().orElse("unknown_" + type.name().toLowerCase(Locale.ROOT) + "_" + raw);
         out.put("classCode", code); out.put("classScoreboardId", raw);
         out.put("perks", data.getSelectedPerks().stream().map(p -> p.getPerk().getId()).toList());

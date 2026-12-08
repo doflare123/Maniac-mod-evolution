@@ -1,30 +1,21 @@
 package org.example.maniacrevolution.hack;
 
-import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.downed.DownedCapability;
+import org.example.maniacrevolution.network.ModNetworking;
+import org.example.maniacrevolution.network.packets.SyncHackDataPacket;
 import org.example.maniacrevolution.perk.perks.maniac.GrieferPerk;
 import org.example.maniacrevolution.perk.perks.survivor.EmergencyOverclockPerk;
 import org.example.maniacrevolution.sbersprout.SberSproutManager;
 
-import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -56,10 +47,6 @@ public class HackManager {
      * Один блок — одна сессия.
      */
     private final Map<BlockPos, HackSession> activeSessions = new ConcurrentHashMap<>();
-
-    // Accessed on the server thread. The task returns the last successfully saved snapshot.
-    private CompletableFuture<SaveSnapshot> saveTask = CompletableFuture.completedFuture(captureSnapshot());
-    private boolean saveRequested;
 
     private HackManager() {}
 
@@ -193,7 +180,7 @@ public class HackManager {
             }
             updateComputerDisplays(player.getServer(), computerId, updated, false);
         }
-        saveAndSync(player.getServer());
+        syncProgress(player.getServer());
         return true;
     }
 
@@ -215,7 +202,7 @@ public class HackManager {
                 current - HackConfig.HACK_POINTS_REQUIRED * rollbackPercent);
         hackProgress.put(computerId, updated);
         updateComputerDisplays(player.getServer(), computerId, updated, false);
-        saveAndSync(player.getServer());
+        syncProgress(player.getServer());
         return true;
     }
 
@@ -358,7 +345,7 @@ public class HackManager {
         for (int computerId : interruptedProgress.keySet()) {
             updateComputerDisplays(server, computerId, getLiveProgress(computerId), isHacked(computerId));
         }
-        saveAndSync(server);
+        syncProgress(server);
     }
 
     /**
@@ -387,8 +374,6 @@ public class HackManager {
         }
 
         toRemove.forEach(activeSessions::remove);
-
-        if (saveRequested) save(server);
     }
 
     /**
@@ -408,7 +393,7 @@ public class HackManager {
 
 
         // Синхронизируем HUD клиентам
-        sendSyncPacket(server);
+        syncProgress(server);
 
         // Достигли цели?
         if (totalHacked >= HackConfig.COMPUTERS_NEEDED_FOR_WIN) {
@@ -433,8 +418,7 @@ public class HackManager {
         totalHacked = 0;
         initialized = true;
         ComputerBlockEntity.resetTrackedBlockEntities(server);
-        save(server);
-        sendResetPacket(server);
+        syncProgress(server);
     }
 
     /** Сбросить конкретный computerId */
@@ -457,7 +441,7 @@ public class HackManager {
         // Пересчитываем totalHacked
         totalHacked = (int) hackedComputers.values().stream().filter(v -> v).count();
         initialized = true;
-        if (server != null) save(server);
+        if (server != null) syncProgress(server);
     }
 
     // ── Геттеры ───────────────────────────────────────────────────────────────
@@ -645,159 +629,13 @@ public class HackManager {
         applyQTEBonus(player, false);
     }
 
-    // ── Персистентность ───────────────────────────────────────────────────────
-
-    /** Запрашивает фоновое сохранение. Вызывать в серверном потоке. */
-    public void save(MinecraftServer server) {
-        if (!saveTask.isDone()) {
-            saveRequested = true;
-            return;
-        }
-        saveRequested = false;
-        SaveSnapshot saved = saveTask.join();
-        if (saved.totalHacked() == totalHacked
-                && saved.goal() == HackConfig.COMPUTERS_NEEDED_FOR_WIN
-                && Float.compare(saved.pointsRequired(), HackConfig.HACK_POINTS_REQUIRED) == 0
-                && saved.progress().equals(hackProgress)
-                && saved.hacked().equals(hackedComputers)) {
-            return;
-        }
-
-        SaveSnapshot snapshot = captureSnapshot();
-        Path file = getDataFile(server);
-        saveTask = CompletableFuture.supplyAsync(
-                () -> writeSnapshot(file, snapshot) ? snapshot : saved, Util.ioPool());
+    /** Синхронизирует прогресс и цель взлома при входе и изменениях в матче. */
+    public void syncToPlayer(ServerPlayer player) {
+        ModNetworking.sendToPlayer(new SyncHackDataPacket(totalHacked, HackConfig.COMPUTERS_NEEDED_FOR_WIN), player);
     }
 
-    /** При остановке дожидается текущей записи и сохраняет последние изменения. */
-    void saveAndWait(MinecraftServer server) {
-        saveTask.join();
-        save(server);
-        saveTask.join();
-    }
-
-    private SaveSnapshot captureSnapshot() {
-        return new SaveSnapshot(Map.copyOf(hackProgress), Map.copyOf(hackedComputers), totalHacked,
-                HackConfig.COMPUTERS_NEEDED_FOR_WIN, HackConfig.HACK_POINTS_REQUIRED);
-    }
-
-    private static boolean writeSnapshot(Path file, SaveSnapshot snapshot) {
-        Path temporary = null;
-        try {
-            Files.createDirectories(file.getParent());
-            temporary = Files.createTempFile(file.getParent(), "hackdata-", ".tmp");
-            NbtIo.writeCompressed(snapshot.toTag(), temporary.toFile());
-            try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
-                channel.force(true);
-            }
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            return true;
-        } catch (IOException | RuntimeException e) {
-            if (temporary != null) {
-                try {
-                    Files.deleteIfExists(temporary);
-                } catch (IOException | RuntimeException cleanupError) {
-                    e.addSuppressed(cleanupError);
-                }
-            }
-            Maniacrev.LOGGER.warn("[HackManager] Could not save {}", file, e);
-            return false;
-        }
-    }
-
-    private record SaveSnapshot(Map<Integer, Float> progress, Map<Integer, Boolean> hacked,
-                                int totalHacked, int goal, float pointsRequired) {
-        CompoundTag toTag() {
-            CompoundTag progressTag = new CompoundTag();
-            progress.forEach((id, points) -> progressTag.putFloat("p_" + id, points));
-            CompoundTag hackedTag = new CompoundTag();
-            hacked.forEach((id, completed) -> hackedTag.putBoolean("h_" + id, completed));
-
-            CompoundTag root = new CompoundTag();
-            root.put("progress", progressTag);
-            root.put("hacked", hackedTag);
-            root.putInt("totalHacked", totalHacked);
-            root.putInt("goal", goal);
-            root.putFloat("pointsRequired", pointsRequired);
-            return root;
-        }
-    }
-
-    /**
-     * Загружает прогресс взломов из файла.
-     * Вызывать из ServerLifecycleHooks.SERVER_STARTED после HackManager.reset().
-     */
-    public void load(MinecraftServer server) {
-        try {
-            var file = getDataFile(server).toFile();
-            if (!file.exists()) {
-                initialized = true;
-                ComputerBlockEntity.syncTrackedBlockEntities(server);
-                return;
-            }
-            CompoundTag root = NbtIo.readCompressed(file);
-            CompoundTag progress = root.getCompound("progress");
-            for (String key : progress.getAllKeys()) {
-                int id = Integer.parseInt(key.substring(2));
-                hackProgress.put(id, progress.getFloat(key));
-            }
-            CompoundTag hacked = root.getCompound("hacked");
-            for (String key : hacked.getAllKeys()) {
-                int id = Integer.parseInt(key.substring(2));
-                hackedComputers.put(id, hacked.getBoolean(key));
-            }
-            totalHacked = root.getInt("totalHacked");
-            // GameSettings is the authority for configuration. This file owns
-            // progress only; old goal/pointsRequired values must not override it.
-
-            Maniacrev.LOGGER.info("[HackManager] Loaded: totalHacked={}, computers={}, goal={}",
-                    totalHacked, hackProgress.size(), HackConfig.COMPUTERS_NEEDED_FOR_WIN);
-
-            // Синхронизируем HUD клиентам (goal мог измениться)
-            sendSyncPacket(server);
-            initialized = true;
-            ComputerBlockEntity.syncTrackedBlockEntities(server);
-        } catch (Exception e) {
-            Maniacrev.LOGGER.warn("[HackManager] Load error: {}", e.getMessage());
-            initialized = true;
-        } finally {
-            saveTask = CompletableFuture.completedFuture(captureSnapshot());
-        }
-    }
-
-    private static Path getDataFile(MinecraftServer server) {
-        return server.getWorldPath(LevelResource.ROOT).resolve("maniacrev").resolve("hackdata.dat");
-    }
-
-    /** Рассылает актуальный прогресс взломов всем клиентам для HUD. */
-    private void sendSyncPacket(net.minecraft.server.MinecraftServer server) {
-        var packet = new org.example.maniacrevolution.network.packets.SyncHackDataPacket(
-                totalHacked, HackConfig.COMPUTERS_NEEDED_FOR_WIN);
-        for (net.minecraft.server.level.ServerPlayer player :
-                server.getPlayerList().getPlayers()) {
-            org.example.maniacrevolution.network.ModNetworking.CHANNEL.send(
-                    net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> player),
-                    packet);
-        }
-    }
-
-    /** Вызывается при сбросе — обнуляем HUD у всех клиентов. */
-    private void sendResetPacket(net.minecraft.server.MinecraftServer server) {
-        if (server == null) return;
-        var packet = new org.example.maniacrevolution.network.packets.SyncHackDataPacket(
-                0, HackConfig.COMPUTERS_NEEDED_FOR_WIN);
-        for (net.minecraft.server.level.ServerPlayer player :
-                server.getPlayerList().getPlayers()) {
-            org.example.maniacrevolution.network.ModNetworking.CHANNEL.send(
-                    net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> player),
-                    packet);
-        }
-    }
-
-    /** Запрашивает сохранение и немедленно синхронизирует HUD всем клиентам. */
-    public void saveAndSync(net.minecraft.server.MinecraftServer server) {
-        save(server);
-        sendSyncPacket(server);
+    public void syncProgress(MinecraftServer server) {
+        server.getPlayerList().getPlayers().forEach(this::syncToPlayer);
     }
 
     public void onSettingsChanged(MinecraftServer server) {
@@ -806,6 +644,6 @@ public class HackManager {
         if ((phase == 1 || phase == 2) && totalHacked >= HackConfig.COMPUTERS_NEEDED_FOR_WIN) {
             for (String command : HackConfig.WIN_COMMANDS) executeCommand(server, command);
         }
-        saveAndSync(server);
+        syncProgress(server);
     }
 }

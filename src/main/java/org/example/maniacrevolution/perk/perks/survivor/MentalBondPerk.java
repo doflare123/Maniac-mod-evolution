@@ -1,7 +1,6 @@
 package org.example.maniacrevolution.perk.perks.survivor;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.ChatFormatting;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import org.example.maniacrevolution.perk.*;
@@ -20,8 +19,6 @@ public class MentalBondPerk extends Perk {
     private static final double RADIUS         = 30.0;
     private static final int    GLOW_TICKS     = 40; // обновляем каждые 2 сек с запасом
     private static final int    UPDATE_INTERVAL = 20; // проверяем каждую секунду
-
-    private int tickTimer = 0;
 
     public MentalBondPerk() {
         super(new Builder("mental_bond")
@@ -42,18 +39,15 @@ public class MentalBondPerk extends Perk {
 
     @Override
     public void onTick(ServerPlayer player) {
-        tickTimer++;
-        if (tickTimer < UPDATE_INTERVAL) return;
-        tickTimer = 0;
-
-        updateGlow(player);
+        if (player.tickCount % UPDATE_INTERVAL == 0) {
+            updateGlow(player);
+        }
     }
 
     // ── Применение пассивного эффекта ─────────────────────────────────────
 
     @Override
     public void applyPassiveEffect(ServerPlayer player) {
-        tickTimer = 0;
         updateGlow(player);
     }
 

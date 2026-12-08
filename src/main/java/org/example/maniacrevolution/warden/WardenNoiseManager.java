@@ -21,6 +21,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import org.example.maniacrevolution.Maniacrev;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.game.GameManager;
 import org.example.maniacrevolution.hack.HackManager;
@@ -59,7 +60,7 @@ public final class WardenNoiseManager {
     }
     private static boolean warden(ServerPlayer player) {
         return participant(player) && WardenMatchRules.active(true, true, GameManager.getPhaseValue(),
-                PlayerDataManager.get(player).getManiacClassId(), player.getTeam().getName());
+                PlayerDataManager.getSelectedClass(player, CharacterType.MANIAC), player.getTeam().getName());
     }
     private static void emit(ServerLevel level, UUID source, Vec3 position, WardenNoise.Kind kind, float strength, double hearing) {
         if (GameManager.getPhaseValue() < 1 || GameManager.getPhaseValue() > 3) return;
@@ -94,15 +95,16 @@ public final class WardenNoiseManager {
         });
         for (var player : server.getPlayerList().getPlayers()) {
             if (!participant(player)) { THROTTLE.remove(player.getUUID()); continue; }
-            var data = PlayerDataManager.get(player);
+            int survivorClass = PlayerDataManager.getSelectedClass(player, CharacterType.SURVIVOR);
+            int maniacClass = PlayerDataManager.getSelectedClass(player, CharacterType.MANIAC);
             String team = player.getTeam().getName();
             var motion = MOVEMENT.get(player.getUUID());
             if (motion == null || motion.player != player || !motion.dimension.equals(player.level().dimension())
-                    || !motion.team.equals(team) || motion.survivorClass != data.getSurvivorClassId()
-                    || motion.maniacClass != data.getManiacClassId()) {
+                    || !motion.team.equals(team) || motion.survivorClass != survivorClass
+                    || motion.maniacClass != maniacClass) {
                 THROTTLE.remove(player.getUUID());
-                motion = new Motion(player, player.level().dimension(), team, data.getSurvivorClassId(),
-                        data.getManiacClassId(), new WardenMovementNoise());
+                motion = new Motion(player, player.level().dimension(), team, survivorClass,
+                        maniacClass, new WardenMovementNoise());
                 MOVEMENT.put(player.getUUID(), motion);
             }
             var kind = motion.tracker.sample(player.position(), player.level().getGameTime(),

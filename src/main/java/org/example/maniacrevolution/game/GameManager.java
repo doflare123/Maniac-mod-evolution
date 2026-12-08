@@ -18,6 +18,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.PacketDistributor;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.ModItems;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.colorroulette.ColorRouletteManager;
 import org.example.maniacrevolution.data.PlayerData;
 import org.example.maniacrevolution.data.PlayerDataManager;
@@ -60,6 +61,14 @@ public class GameManager {
     public static void init(MinecraftServer server) {
         GameManager.server = server;
         ensureObjectiveExists();
+    }
+
+    public static void resetToLobbyOnStartup() {
+        // A restart ends the round. Match services and active sessions are in memory.
+        Scoreboard scoreboard = server.getScoreboard();
+        scoreboard.getOrCreatePlayerScore("game", scoreboard.getObjective(PHASE_OBJECTIVE)).setScore(0);
+        currentTime = 0;
+        timerRunning = false;
     }
 
     public static void shutdown() {
@@ -112,7 +121,10 @@ public class GameManager {
         Score score = scoreboard.getOrCreatePlayerScore("game", obj);
         score.setScore(phase);
 
-        if (phase == 0) ColorRouletteManager.clearLobbyState(server);
+        if (phase == 0) {
+            ColorRouletteManager.clearLobbyState(server);
+            PlayerDataManager.endRound(server);
+        }
 
         // Оповещаем всех игроков
         if (phase != 3) {
@@ -288,8 +300,7 @@ public class GameManager {
                 continue;
             }
 
-            PlayerData data = PlayerDataManager.get(player);
-            if (data.getManiacClassId() == NightmareConfig.KEEPER_CLASS_ID) {
+            if (PlayerDataManager.isSelectedClass(player, CharacterType.MANIAC, NightmareConfig.KEEPER_CLASS_ID)) {
                 return true;
             }
         }
@@ -315,8 +326,8 @@ public class GameManager {
             }
         }
         setPhase(0);
-        stopTimer();
         currentTime = 0;
+        stopTimer();
         maniacGlowing = false;
         clearManiacPhaseGlowing();
         if (server != null) {
@@ -415,13 +426,14 @@ public class GameManager {
     public static void syncGameState() {
         if (server == null) return;
 
-        GameStatePacket packet = new GameStatePacket(
-                getPhaseValue(),
-                currentTime,
-                maxGameTime,
-                timerRunning
-        );
+        ModNetworking.CHANNEL.send(PacketDistributor.ALL.noArg(), statePacket());
+    }
 
-        ModNetworking.CHANNEL.send(PacketDistributor.ALL.noArg(), packet);
+    public static void syncToPlayer(ServerPlayer player) {
+        ModNetworking.sendToPlayer(statePacket(), player);
+    }
+
+    private static GameStatePacket statePacket() {
+        return new GameStatePacket(getPhaseValue(), currentTime, maxGameTime, timerRunning);
     }
 }

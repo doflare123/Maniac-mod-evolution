@@ -7,15 +7,12 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.scores.Objective;
-import net.minecraft.world.scores.Scoreboard;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.PacketDistributor;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.capability.FurySwipesCapabilityProvider;
-import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.network.ModNetworking;
 
@@ -68,7 +65,6 @@ public class ManiacRevCommands {
                                   Collection<ServerPlayer> players) {
         int count = 0;
         for (ServerPlayer player : players) {
-            clearScoreboards(player);
             PlayerDataManager.clearSelectedClasses(player);
             count++;
         }
@@ -132,7 +128,6 @@ public class ManiacRevCommands {
                                 Collection<ServerPlayer> players) {
         // Вызываем оба сброса без дублирования сообщений
         for (ServerPlayer player : players) {
-            clearScoreboards(player);
             PlayerDataManager.clearSelectedClasses(player);
 
             var cap = FurySwipesCapabilityProvider.get(player);
@@ -165,21 +160,6 @@ public class ManiacRevCommands {
         }
 
         return count;
-    }
-
-    // ── Вспомогательные ───────────────────────────────────────────────────────
-
-    /** Обнуляет SurvivorClass и ManiacClass в скорборде */
-    private static void clearScoreboards(ServerPlayer player) {
-        Scoreboard sb = player.getServer().getScoreboard();
-
-        for (CharacterType type : CharacterType.values()) {
-            Objective obj = sb.getObjective(type.getScoreboardName());
-            if (obj == null) continue;
-            if (sb.hasPlayerScore(player.getScoreboardName(), obj)) {
-                sb.resetPlayerScore(player.getScoreboardName(), obj);
-            }
-        }
     }
 
 }

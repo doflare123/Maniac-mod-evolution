@@ -10,6 +10,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import org.example.maniacrevolution.Maniacrev;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.game.GameManager;
 import org.example.maniacrevolution.network.ModNetworking;
@@ -29,7 +30,7 @@ public final class WardenSniffManager {
     private static String team(ServerPlayer player) { return player.getTeam() == null ? null : player.getTeam().getName(); }
     private static boolean active(ServerPlayer player) {
         return WardenMatchRules.active(player.isAlive(), mode(player), GameManager.getPhaseValue(),
-                PlayerDataManager.get(player).getManiacClassId(), team(player));
+                PlayerDataManager.getSelectedClass(player, CharacterType.MANIAC), team(player));
     }
     private static boolean source(ServerPlayer player) {
         return "survivors".equalsIgnoreCase(team(player)) && WardenMatchRules.participant(player.isAlive(), mode(player), GameManager.getPhaseValue(), team(player));
@@ -69,11 +70,11 @@ public final class WardenSniffManager {
         SOURCES.entrySet().removeIf(e -> {
             var player = server.getPlayerList().getPlayer(e.getKey());
             return player == null || !source(player) || player != e.getValue().player || !dimension(player).equals(e.getValue().dimension)
-                    || PlayerDataManager.get(player).getSurvivorClassId() != e.getValue().classId;
+                    || PlayerDataManager.getSelectedClass(player, CharacterType.SURVIVOR) != e.getValue().classId;
         });
         for (var player : server.getPlayerList().getPlayers()) if (source(player)) {
             var trail = SOURCES.computeIfAbsent(player.getUUID(), id -> new Source(player, dimension(player),
-                    PlayerDataManager.get(player).getSurvivorClassId(), new WardenScentTrail()));
+                    PlayerDataManager.getSelectedClass(player, CharacterType.SURVIVOR), new WardenScentTrail()));
             trail.trail.sample(player.position(), player.level().getGameTime(), player.isShiftKeyDown());
         }
         LISTENERS.entrySet().removeIf(e -> {

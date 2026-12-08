@@ -9,6 +9,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import org.example.maniacrevolution.Maniacrev;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.game.GameManager;
 import org.example.maniacrevolution.network.ModNetworking;
@@ -24,7 +25,7 @@ public final class WardenFormManager {
     private static boolean active(ServerPlayer player) {
         GameType mode = player.gameMode.getGameModeForPlayer();
         return WardenMatchRules.active(player.isAlive(), mode == GameType.SURVIVAL || mode == GameType.ADVENTURE,
-                GameManager.getPhaseValue(), PlayerDataManager.get(player).getManiacClassId(),
+                GameManager.getPhaseValue(), PlayerDataManager.getSelectedClass(player, CharacterType.MANIAC),
                 player.getTeam() == null ? null : player.getTeam().getName());
     }
 

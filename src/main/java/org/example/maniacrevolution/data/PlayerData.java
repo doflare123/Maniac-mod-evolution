@@ -7,6 +7,7 @@ import org.example.maniacrevolution.preset.PerkPreset;
 import org.example.maniacrevolution.settings.GameSettings;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -25,9 +26,9 @@ public class PlayerData {
     private final List<PerkInstance> selectedPerksView = Collections.unmodifiableList(selectedPerks);
     private int activePerkIndex = 0;
 
-    // Выбранные классы на сервере. Scoreboard остаётся для датапака, это источник для логики мода.
-    private int survivorClassId = -1;
-    private int maniacClassId = -1;
+    // Kept only until this profile's old class IDs have been migrated to the scoreboard.
+    private int legacySurvivorClassId = -1;
+    private int legacyManiacClassId = -1;
 
     // Пресеты (максимум 2 по умолчанию, можно докупить)
     private final List<PerkPreset> presets = new ArrayList<>();
@@ -158,6 +159,18 @@ public class PlayerData {
 
     }
 
+    public void onDisconnect(ServerPlayer player) {
+        for (PerkInstance instance : selectedPerks) {
+            instance.detachPassiveEffect(player);
+        }
+    }
+
+    public void endRound(ServerPlayer player) {
+        for (PerkInstance instance : selectedPerks) {
+            instance.endRound(player);
+        }
+    }
+
     public void trimPerksToLimit(ServerPlayer player) {
         int limit = GameSettings.get(player.server).getPerkLimit();
         while (selectedPerks.size() > limit) {
@@ -221,39 +234,15 @@ public class PlayerData {
 
     // === Классы ===
 
-    public int getSurvivorClassId() {
-        return survivorClassId;
-    }
-
-    public int getManiacClassId() {
-        return maniacClassId;
-    }
-
-    public void setSelectedClass(CharacterType type, int classId) {
+    int takeLegacyClass(CharacterType type) {
         if (type == CharacterType.SURVIVOR) {
-            survivorClassId = classId;
-        } else {
-            maniacClassId = classId;
+            int classId = legacySurvivorClassId;
+            legacySurvivorClassId = -1;
+            return classId;
         }
-    }
-
-    public void clearSelectedClasses() {
-        survivorClassId = -1;
-        maniacClassId = -1;
-    }
-
-    public boolean isSelectedClass(CharacterType type, int classId) {
-        return type == CharacterType.SURVIVOR
-                ? survivorClassId == classId
-                : maniacClassId == classId;
-    }
-
-    public void setSurvivorClassId(int survivorClassId) {
-        this.survivorClassId = survivorClassId;
-    }
-
-    public void setManiacClassId(int maniacClassId) {
-        this.maniacClassId = maniacClassId;
+        int classId = legacyManiacClassId;
+        legacyManiacClassId = -1;
+        return classId;
     }
 
     // === Тик ===
@@ -286,8 +275,11 @@ public class PlayerData {
         tag.putInt("experience", experience);
         tag.putInt("coins", coins);
         tag.putInt("maxPresets", maxPresets);
-        tag.putInt("survivorClassId", survivorClassId);
-        tag.putInt("maniacClassId", maniacClassId);
+        if (legacySurvivorClassId > 0) tag.putInt("survivorClassId", legacySurvivorClassId);
+        if (legacyManiacClassId > 0) tag.putInt("maniacClassId", legacyManiacClassId);
+        ListTag purchasesTag = new ListTag();
+        purchasedItems.forEach(id -> purchasesTag.add(StringTag.valueOf(id)));
+        tag.put("purchasedItems", purchasesTag);
 
         // Пресеты
         ListTag presetsTag = new ListTag();
@@ -302,7 +294,7 @@ public class PlayerData {
         // Выбранные перки
         ListTag perksTag = new ListTag();
         for (PerkInstance inst : selectedPerks) {
-            perksTag.add(inst.save());
+            perksTag.add(inst.saveSelection());
         }
         tag.put("selectedPerks", perksTag);
         tag.putInt("activePerkIndex", activePerkIndex);
@@ -318,8 +310,12 @@ public class PlayerData {
         data.coins = tag.getInt("coins");
         data.maxPresets = tag.getInt("maxPresets");
         if (data.maxPresets < 2) data.maxPresets = 2;
-        data.survivorClassId = tag.contains("survivorClassId") ? tag.getInt("survivorClassId") : -1;
-        data.maniacClassId = tag.contains("maniacClassId") ? tag.getInt("maniacClassId") : -1;
+        data.legacySurvivorClassId = tag.getInt("survivorClassId");
+        data.legacyManiacClassId = tag.getInt("maniacClassId");
+        ListTag purchasesTag = tag.getList("purchasedItems", Tag.TAG_STRING);
+        for (int i = 0; i < purchasesTag.size(); i++) {
+            data.purchasedItems.add(purchasesTag.getString(i));
+        }
 
         // Пресеты
         ListTag presetsTag = tag.getList("presets", Tag.TAG_COMPOUND);
@@ -352,10 +348,10 @@ public class PlayerData {
         // Выбранные перки
         ListTag perksTag = tag.getList("selectedPerks", Tag.TAG_COMPOUND);
         for (int i = 0; i < perksTag.size(); i++) {
-            PerkInstance inst = PerkInstance.load(perksTag.getCompound(i));
+            PerkInstance inst = PerkInstance.loadSelection(perksTag.getCompound(i));
             if (inst != null) data.selectedPerks.add(inst);
         }
-        data.activePerkIndex = tag.getInt("activePerkIndex");
+        data.activePerkIndex = Math.max(0, Math.min(tag.getInt("activePerkIndex"), data.selectedPerks.size() - 1));
 
         return data;
     }

@@ -7,20 +7,27 @@ import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.entity.living.MobEffectEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.entity.BloodMarkerEntity;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Эффект "Открытая рана"
  * Заставляет жертву оставлять кровавый след на земле в виде облаков частиц
  */
+@Mod.EventBusSubscriber(modid = Maniacrev.MODID)
 public class OpenWoundEffect extends MobEffect {
 
-    private static final int PARTICLE_SPAWN_INTERVAL = 30; // Каждые 3 секунды (60 тиков)
+    private static final int PARTICLE_SPAWN_INTERVAL = 30;
     // Храним последние позиции следов для каждой сущности
-    private static final Map<Integer, BlockPos> lastTrailPositions = new HashMap<>();
+    private static final Map<LivingEntity, BlockPos> lastTrailPositions = new WeakHashMap<>();
 
     public OpenWoundEffect() {
         super(MobEffectCategory.HARMFUL, 0x8B0000); // Темно-красный цвет
@@ -38,7 +45,6 @@ public class OpenWoundEffect extends MobEffect {
         int totalDuration = 200; // 10 секунд
         int ticksSinceStart = totalDuration - duration;
 
-        // Проверяем, нужно ли оставить след (каждые 3 секунды)
         if (ticksSinceStart % PARTICLE_SPAWN_INTERVAL == 0) {
             createBloodTrail(entity);
         }
@@ -54,7 +60,7 @@ public class OpenWoundEffect extends MobEffect {
         BlockPos blockPos = entity.blockPosition();
 
         // Проверяем, не создавали ли мы недавно след на этой позиции
-        BlockPos lastPos = lastTrailPositions.get(entity.getId());
+        BlockPos lastPos = lastTrailPositions.get(entity);
         if (lastPos != null && lastPos.equals(blockPos)) {
             return; // Не спавним следы на той же позиции
         }
@@ -74,10 +80,9 @@ public class OpenWoundEffect extends MobEffect {
         );
 
         // Спавним маркер в мир
-        serverLevel.addFreshEntity(marker);
-
-        // Сохраняем позицию последнего следа
-        lastTrailPositions.put(entity.getId(), blockPos);
+        if (serverLevel.addFreshEntity(marker)) {
+            lastTrailPositions.put(entity, blockPos);
+        }
     }
 
     /**
@@ -108,10 +113,25 @@ public class OpenWoundEffect extends MobEffect {
         return false;
     }
 
-    /**
-     * Очистка при удалении эффекта
-     */
-    public static void cleanupEntity(int entityId) {
-        lastTrailPositions.remove(entityId);
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onEffectRemoved(MobEffectEvent.Remove event) {
+        if (!event.getEntity().level().isClientSide() && event.getEffect() == ModEffects.OPEN_WOUND.get()) {
+            lastTrailPositions.remove(event.getEntity());
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onEffectExpired(MobEffectEvent.Expired event) {
+        var effect = event.getEffectInstance();
+        if (!event.getEntity().level().isClientSide() && effect != null && effect.getEffect() == ModEffects.OPEN_WOUND.get()) {
+            lastTrailPositions.remove(event.getEntity());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onEntityLeave(EntityLeaveLevelEvent event) {
+        if (!event.getLevel().isClientSide() && event.getEntity() instanceof LivingEntity entity) {
+            lastTrailPositions.remove(entity);
+        }
     }
 }

@@ -1,9 +1,6 @@
 package org.example.maniacrevolution.perk;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import org.example.maniacrevolution.data.PlayerDataManager;
 
@@ -299,54 +296,37 @@ public class PerkInstance {
     }
 
     public void onRemove(ServerPlayer player) {
+        detachPassiveEffect(player);
+        resetMatchState();
+    }
+
+    public void detachPassiveEffect(ServerPlayer player) {
         if (passiveApplied) {
             perk.removePassiveEffect(player);
             passiveApplied = false;
         }
+    }
+
+    public void endRound(ServerPlayer player) {
+        if (player != null) detachPassiveEffect(player);
+        resetCooldown();
         resetMatchState();
     }
 
     // === Сериализация ===
 
-    public CompoundTag save() {
+    public CompoundTag saveSelection() {
         CompoundTag tag = new CompoundTag();
         tag.putString("perkId", perk.getId());
-        tag.putInt("cooldown", cooldownRemaining);
-        tag.putBoolean("passiveApplied", passiveApplied);
-        tag.putIntArray("chargeDurations",
-                chargeDurationsRemaining.stream().mapToInt(Integer::intValue).toArray());
-        tag.putInt("chargesGrantedThisGame", chargesGrantedThisGame);
-        ListTag flagsTag = new ListTag();
-        for (String flag : matchFlags) {
-            flagsTag.add(StringTag.valueOf(flag));
-        }
-        tag.put("matchFlags", flagsTag);
         return tag;
     }
 
-    public static PerkInstance load(CompoundTag tag) {
+    public static PerkInstance loadSelection(CompoundTag tag) {
         String perkId = tag.getString("perkId");
         Perk perk = PerkRegistry.getPerk(perkId);
         if (perk == null) return null;
 
-        PerkInstance instance = new PerkInstance(perk);
-        instance.cooldownRemaining = tag.getInt("cooldown");
-        instance.passiveApplied = tag.getBoolean("passiveApplied");
-        if (perk instanceof ChargedPerk charged) {
-            int[] durations = tag.getIntArray("chargeDurations");
-            for (int duration : durations) {
-                if (duration > 0 && instance.chargeDurationsRemaining.size() < charged.getMaxStoredCharges()) {
-                    instance.chargeDurationsRemaining.add(Math.min(duration, charged.getChargeDurationTicks()));
-                }
-            }
-            instance.chargesGrantedThisGame = Math.min(
-                    tag.getInt("chargesGrantedThisGame"), charged.getMaxChargesPerGame());
-        }
-        ListTag flagsTag = tag.getList("matchFlags", Tag.TAG_STRING);
-        for (int i = 0; i < flagsTag.size(); i++) {
-            instance.matchFlags.add(flagsTag.getString(i));
-        }
-        return instance;
+        return new PerkInstance(perk);
     }
 
     public enum ActivationResult {

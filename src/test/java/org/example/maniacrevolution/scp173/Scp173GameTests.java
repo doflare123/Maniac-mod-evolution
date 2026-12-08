@@ -17,8 +17,8 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.character.UniqueManiacSelection;
-import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.downed.DownedCapability;
 import org.example.maniacrevolution.downed.DownedState;
 import org.example.maniacrevolution.entity.RedColorCardProjectile;
@@ -30,6 +30,17 @@ import java.util.UUID;
 @GameTestHolder("maniacrev")
 @PrefixGameTestTemplate(false)
 public final class Scp173GameTests {
+    private static void setManiacClass(net.minecraft.server.level.ServerPlayer player, int classId) {
+        var scoreboard = player.getScoreboard();
+        String objectiveName = CharacterType.MANIAC.getScoreboardName();
+        var objective = scoreboard.getObjective(objectiveName);
+        if (objective == null) {
+            objective = scoreboard.addObjective(objectiveName, ObjectiveCriteria.DUMMY,
+                    Component.literal(objectiveName), ObjectiveCriteria.RenderType.INTEGER);
+        }
+        scoreboard.getOrCreatePlayerScore(player.getScoreboardName(), objective).setScore(classId);
+    }
+
     @GameTest(template = "scp173_empty", batch = "scp173", timeoutTicks = 40)
     public static void mineAttackRespectsGazeAndMeleeCooldown(GameTestHelper h) {
         var scoreboard = h.getLevel().getScoreboard();
@@ -41,7 +52,7 @@ public final class Scp173GameTests {
         phase.setScore(1);
         var statue = player(h, "scp_mine", "maniac", 2, 2, 8);
         var observer = player(h, "scp_mine_eye", "survivors", 2, 2, 2);
-        PlayerDataManager.get(statue).setManiacClassId(13);
+        setManiacClass(statue, 13);
         try {
             observer.setYRot(0);
             h.assertTrue(Scp173Manager.held(statue), "observer holds the statue");
@@ -68,13 +79,13 @@ public final class Scp173GameTests {
         var players = java.util.List.<net.minecraft.server.level.ServerPlayer>of(first, second, survivor);
         var scoreboard = h.getLevel().getScoreboard();
         try {
-            PlayerDataManager.get(first).setManiacClassId(13);
-            PlayerDataManager.get(second).setManiacClassId(13);
-            PlayerDataManager.get(survivor).setManiacClassId(13);
+            setManiacClass(first, 13);
+            setManiacClass(second, 13);
+            setManiacClass(survivor, 13);
             h.assertTrue(UniqueManiacSelection.occupiedBy(second, 13, players) == first,
                     "the class is reserved by the other participating maniac");
             h.assertTrue(!UniqueManiacSelection.duplicates(players).isEmpty(), "duplicate maniacs block match start");
-            PlayerDataManager.get(first).setManiacClassId(9);
+            setManiacClass(first, 9);
             h.assertTrue(UniqueManiacSelection.occupiedBy(second, 13, players) == null,
                     "the requester and survivor preferences do not reserve the class");
             h.assertTrue(UniqueManiacSelection.duplicates(players).isEmpty(), "different maniacs can start the match");
@@ -100,7 +111,7 @@ public final class Scp173GameTests {
         var outside = player(h, "scp_tension_far", "survivors", 2, 2, 2);
         var downed = player(h, "scp_tension_down", "survivors", 3, 2, 2);
         var observers = new FakePlayer[4];
-        PlayerDataManager.get(statue).setManiacClassId(13);
+        setManiacClass(statue, 13);
         try {
             outside.setPos(statue.position().add(20.01, 0, 0));
             outside.setYRot(-90);
@@ -161,7 +172,7 @@ public final class Scp173GameTests {
         var statue = player(h, "scp_blink_body", "maniac", 2, 2, 8);
         var first = player(h, "scp_blink_first", "survivors", 2, 2, 2);
         var second = player(h, "scp_blink_second", "survivors", 3, 2, 2);
-        PlayerDataManager.get(statue).setManiacClassId(13);
+        setManiacClass(statue, 13);
         first.setYRot(0); second.setYRot(0);
         var players = java.util.List.<net.minecraft.server.level.ServerPlayer>of(statue, first, second);
         try {
@@ -212,7 +223,7 @@ public final class Scp173GameTests {
         int oldPhase = phase.getScore(); phase.setScore(1);
         FakePlayer statue = player(h, "scp_full_statue", "maniac", 2, 2, 8);
         FakePlayer observer = player(h, "scp_full_observer", "survivors", 2, 2, 2);
-        PlayerDataManager.get(statue).setManiacClassId(13);
+        setManiacClass(statue, 13);
         var logout = new net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent(statue);
         try {
             // FakePlayer.tick() is empty, so native 60-tick spawn protection never expires.
@@ -378,7 +389,7 @@ public final class Scp173GameTests {
         phase.setScore(1);
         FakePlayer observer = player(h, "scp_observer", "survivors", 2, 2, 2);
         FakePlayer statue = player(h, "scp_statue", "maniac", 2, 2, 8);
-        PlayerDataManager.get(statue).setManiacClassId(13);
+        setManiacClass(statue, 13);
         try {
             for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) h.setBlock(x, 1, z, Blocks.STONE);
             observer.setYRot(0); observer.setXRot(0);
@@ -474,7 +485,7 @@ public final class Scp173GameTests {
             h.assertTrue(!Scp173Manager.held(statue), "match end releases hold");
             h.assertTrue(Scp173MovementGate.filter(statue, forged) == forged, "free movement packet untouched");
             phase.setScore(1);
-            PlayerDataManager.get(statue).setManiacClassId(9);
+            setManiacClass(statue, 9);
             h.assertTrue(!Scp173Manager.held(statue), "Warden class is unaffected");
             h.succeed();
         } finally {
@@ -533,7 +544,7 @@ public final class Scp173GameTests {
         p.connection = listener;
         scoreboard.addPlayerToTeam(p.getScoreboardName(), scoreboard.getPlayerTeam("maniac") == null
                 ? scoreboard.addPlayerTeam("maniac") : scoreboard.getPlayerTeam("maniac"));
-        PlayerDataManager.get(p).setManiacClassId(13);
+        setManiacClass(p, 13);
         level.addNewPlayer(p);
         try {
             observer.setYRot(0);

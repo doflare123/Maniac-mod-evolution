@@ -17,6 +17,7 @@ import net.minecraftforge.eventbus.api.*;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import org.example.maniacrevolution.Maniacrev;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.downed.*;
 import org.example.maniacrevolution.event.PenaltySlotManager;
@@ -36,7 +37,7 @@ public final class WardenCombatManager {
     private static boolean mode(ServerPlayer p) { var m = p.gameMode.getGameModeForPlayer(); return m == GameType.SURVIVAL || m == GameType.ADVENTURE; }
     private static String team(ServerPlayer p) { return p.getTeam() == null ? null : p.getTeam().getName(); }
     public static boolean active(ServerPlayer p) {
-        return WardenMatchRules.active(p.isAlive(), mode(p), GameManager.getPhaseValue(), PlayerDataManager.get(p).getManiacClassId(), team(p));
+        return WardenMatchRules.active(p.isAlive(), mode(p), GameManager.getPhaseValue(), PlayerDataManager.getSelectedClass(p, CharacterType.MANIAC), team(p));
     }
     private static boolean allowed(ServerPlayer p) {
         var d = DownedCapability.get(p);

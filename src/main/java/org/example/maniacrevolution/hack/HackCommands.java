@@ -150,8 +150,7 @@ public class HackCommands {
     private static int setGoal(CommandSourceStack src, int count) {
         org.example.maniacrevolution.settings.GameSettings.get(src.getServer()).setComputersNeededForWin(count);
         HackConfig.COMPUTERS_NEEDED_FOR_WIN = count;
-        // Сохраняем и синхронизируем клиентам немедленно
-        HackManager.get().saveAndSync(src.getServer());
+        HackManager.get().syncProgress(src.getServer());
         src.sendSuccess(() -> Component.literal(
                 "§aЦель изменена: нужно взломать §e" + count + " §aкомпьютеров."), true);
         return 1;
@@ -161,7 +160,7 @@ public class HackCommands {
         org.example.maniacrevolution.settings.GameSettings.get(src.getServer()).setHackPointsRequired(points);
         HackConfig.HACK_POINTS_REQUIRED = org.example.maniacrevolution.settings.GameSettings
                 .get(src.getServer()).getHackPointsRequired();
-        HackManager.get().saveAndSync(src.getServer());
+        HackManager.get().syncProgress(src.getServer());
         src.sendSuccess(() -> Component.literal(
                 "§aОчков для взлома изменено: §e" + points), true);
         return 1;

@@ -15,6 +15,7 @@ import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.game.GameManager;
 import org.example.maniacrevolution.network.ModNetworking;
@@ -47,7 +48,7 @@ public final class WardenShriekerManager {
             String listenerTeam = listener.getTeam() == null ? null : listener.getTeam().getName();
             if (listener.serverLevel() == level
                     && WardenMatchRules.active(listener.isAlive(), gameMode(listener), GameManager.getPhaseValue(),
-                    PlayerDataManager.get(listener).getManiacClassId(), listenerTeam)) ModNetworking.sendToPlayer(packet, listener);
+                    PlayerDataManager.getSelectedClass(listener, CharacterType.MANIAC), listenerTeam)) ModNetworking.sendToPlayer(packet, listener);
         }
     }
     private static void sound(ServerLevel level, BlockPos pos, boolean start) {

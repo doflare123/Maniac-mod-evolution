@@ -18,6 +18,10 @@ public class ClientGameState {
         timerRunning = running;
     }
 
+    public static void clear() {
+        update(0, 0, 0, false);
+    }
+
     public static int getPhase() { return phase; }
     public static boolean isGameRunning() { return phase > 0; }
     public static boolean isTimerRunning() { return timerRunning; }

@@ -2,9 +2,6 @@ package org.example.maniacrevolution.network.packets;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.scores.Objective;
-import net.minecraft.world.scores.Scoreboard;
-import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import net.minecraftforge.network.NetworkEvent;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.character.CharacterClass;
@@ -42,24 +39,8 @@ public class SelectCharacterPacket {
                 return;
             }
 
-            String scoreboardName = characterClass.getType().getScoreboardName();
             int classId = characterClass.getScoreboardId();
-            // Check and commit on the same server thread before touching the scoreboard.
             if (!PlayerDataManager.setSelectedClass(player, characterClass.getType(), classId)) return;
-
-            Scoreboard scoreboard = player.getServer().getScoreboard();
-            Objective objective = scoreboard.getObjective(scoreboardName);
-            if (objective == null) {
-                objective = scoreboard.addObjective(
-                        scoreboardName,
-                        ObjectiveCriteria.DUMMY,
-                        net.minecraft.network.chat.Component.literal(scoreboardName),
-                        ObjectiveCriteria.RenderType.INTEGER
-                );
-            }
-            scoreboard.getOrCreatePlayerScore(player.getScoreboardName(), objective).setScore(classId);
-
-            PlayerDataManager.syncPlayerClassToAll(player);
 
             Maniacrev.LOGGER.info("Player {} selected character: {} (type={}, id={})",
                     player.getName().getString(),

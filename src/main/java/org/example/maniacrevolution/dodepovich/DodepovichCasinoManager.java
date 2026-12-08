@@ -15,8 +15,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.scores.Objective;
-import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.Team;
 import net.minecraftforge.network.PacketDistributor;
 import org.example.maniacrevolution.character.CharacterType;
@@ -78,15 +76,7 @@ public final class DodepovichCasinoManager {
     }
 
     public static boolean isDodepovich(ServerPlayer player) {
-        if (PlayerDataManager.isSelectedClass(player, CharacterType.SURVIVOR, CLASS_ID)) {
-            return true;
-        }
-
-        Scoreboard scoreboard = player.getScoreboard();
-        Objective objective = scoreboard.getObjective(CharacterType.SURVIVOR.getScoreboardName());
-        if (objective == null) return false;
-        if (!scoreboard.hasPlayerScore(player.getScoreboardName(), objective)) return false;
-        return scoreboard.getOrCreatePlayerScore(player.getScoreboardName(), objective).getScore() == CLASS_ID;
+        return PlayerDataManager.isSelectedClass(player, CharacterType.SURVIVOR, CLASS_ID);
     }
 
     public static void clearCoinHistory(ServerPlayer player) {

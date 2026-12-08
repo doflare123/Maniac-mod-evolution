@@ -3,19 +3,21 @@ package org.example.maniacrevolution.forester;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.gametest.*;
 import org.example.maniacrevolution.*;
 import org.example.maniacrevolution.block.ModBlocks;
-import org.example.maniacrevolution.data.PlayerDataManager;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.effect.ModEffects;
 import java.util.*;
 
@@ -34,7 +36,14 @@ public final class ForesterGameTests {
             forester = player("survivors", 5, 2, 2);
             maniac = player("maniac", 5, 2, 8);
             ally = player("survivors", 8, 2, 5);
-            PlayerDataManager.get(forester).setSurvivorClassId(ForesterRules.CLASS_ID);
+            var scoreboard = forester.getScoreboard();
+            String objectiveName = CharacterType.SURVIVOR.getScoreboardName();
+            var objective = scoreboard.getObjective(objectiveName);
+            if (objective == null) {
+                objective = scoreboard.addObjective(objectiveName, ObjectiveCriteria.DUMMY,
+                        Component.literal(objectiveName), ObjectiveCriteria.RenderType.INTEGER);
+            }
+            scoreboard.getOrCreatePlayerScore(forester.getScoreboardName(), objective).setScore(ForesterRules.CLASS_ID);
         }
         ServerPlayer player(String team, int x, int y, int z) {
             var p = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "fr_" + UUID.randomUUID().toString().substring(0, 8))) {

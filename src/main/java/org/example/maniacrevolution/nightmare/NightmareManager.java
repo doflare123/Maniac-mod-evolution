@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.example.maniacrevolution.ModItems;
-import org.example.maniacrevolution.data.PlayerData;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.game.GameManager;
 import org.example.maniacrevolution.maze.MazeGenerator;
@@ -268,8 +268,7 @@ public final class NightmareManager {
     }
 
     public boolean isKeeper(ServerPlayer player) {
-        PlayerData data = PlayerDataManager.get(player);
-        return data.getManiacClassId() == NightmareConfig.KEEPER_CLASS_ID;
+        return PlayerDataManager.isSelectedClass(player, CharacterType.MANIAC, NightmareConfig.KEEPER_CLASS_ID);
     }
 
     public UUID getTrialResponsibleKeeperId(ServerPlayer player) {

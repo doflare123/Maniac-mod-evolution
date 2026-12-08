@@ -16,6 +16,7 @@ import org.example.maniacrevolution.client.particle.NecromancerParticle;
 import org.example.maniacrevolution.client.renderer.BloodMarkerRenderer;
 import org.example.maniacrevolution.client.renderer.RedColorCardProjectileRenderer;
 import org.example.maniacrevolution.config.HudConfig;
+import org.example.maniacrevolution.data.ClientGameState;
 import org.example.maniacrevolution.data.ClientKeeperFormData;
 import org.example.maniacrevolution.effect.client.FearClientHandler;
 import org.example.maniacrevolution.entity.ModEntities;
@@ -106,6 +107,7 @@ public class ClientEvents {
 
     @SubscribeEvent
     public static void onClientDisconnect(ClientPlayerNetworkEvent.LoggingOut event) {
+        ClientGameState.clear();
         // Очищаем все свечения при выходе
         WallhackGlowHandler.clearAll();
         ClientKeeperFormData.clear();

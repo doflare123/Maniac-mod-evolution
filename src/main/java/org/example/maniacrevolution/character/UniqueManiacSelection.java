@@ -15,7 +15,7 @@ public final class UniqueManiacSelection {
     public static ServerPlayer occupiedBy(ServerPlayer requester,int classId,Collection<ServerPlayer> players) {
         if(classId<0)return null;
         return players.stream().filter(p->!p.getUUID().equals(requester.getUUID())&&participating(p)
-                && PlayerDataManager.get(p).getManiacClassId()==classId).findFirst().orElse(null);
+                && PlayerDataManager.isSelectedClass(p, CharacterType.MANIAC, classId)).findFirst().orElse(null);
     }
     public static boolean allow(ServerPlayer player,int classId) {
         var occupied=occupiedBy(player,classId,player.server.getPlayerList().getPlayers());
@@ -26,7 +26,7 @@ public final class UniqueManiacSelection {
     public static String duplicates(Collection<ServerPlayer> players) {
         var classes=new LinkedHashMap<Integer,List<String>>();
         for(var p:players)if(participating(p)){
-            int id=PlayerDataManager.get(p).getManiacClassId();if(id<0)continue;
+            int id=PlayerDataManager.getSelectedClass(p, CharacterType.MANIAC);if(id<0)continue;
             classes.computeIfAbsent(id,key->new ArrayList<>()).add(p.getGameProfile().getName());
         }
         var conflicts=new ArrayList<String>();

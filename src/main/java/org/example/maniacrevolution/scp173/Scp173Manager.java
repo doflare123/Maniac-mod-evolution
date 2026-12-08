@@ -9,6 +9,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.downed.DownedCapability;
 import org.example.maniacrevolution.downed.DownedState;
@@ -31,7 +32,7 @@ public final class Scp173Manager {
 
     public static boolean active(ServerPlayer p) {
         return Scp173Rules.active(p.isAlive(), PlayerModeUtil.isSurvivalOrAdventure(p), GameManager.getPhaseValue(),
-                PlayerDataManager.get(p).getManiacClassId(), team(p));
+                PlayerDataManager.getSelectedClass(p, CharacterType.MANIAC), team(p));
     }
 
     public static boolean eligibleObserver(ServerPlayer p) {

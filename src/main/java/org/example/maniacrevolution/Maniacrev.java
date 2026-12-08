@@ -132,6 +132,7 @@ public class Maniacrev {
     @SubscribeEvent
     public void onServerStarting(ServerStartingEvent event) {
         GameManager.init(event.getServer());
+        GameManager.resetToLobbyOnStartup();
         PlayerDataManager.load(event.getServer());
         ReadinessManager.setServer(event.getServer());
         PreGameReadyManager.setServer(event.getServer());
@@ -144,16 +145,15 @@ public class Maniacrev {
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
         StatsManager.onServerStopping();
-        PlayerDataManager.save(event.getServer());
+        PlayerDataManager.saveAndWait(event.getServer());
         ReadinessManager.clear();
         PreGameReadyManager.clear();
         MapVotingManager.getInstance().clear();
-        LOGGER.info("ManiacRev server data saved");
     }
 
     @SubscribeEvent
     public void onServerStopped(ServerStoppedEvent event) {
-        // Keep these available through logout, then release the stopped server.
+        // Keep profile state available through the logout handlers.
         PlayerDataManager.shutdown();
         GameManager.shutdown();
         HackManager.reset();
@@ -195,6 +195,8 @@ public class Maniacrev {
     @SubscribeEvent
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        GameManager.syncToPlayer(player);
+        HackManager.get().syncToPlayer(player);
         StatsManager.onPlayerLoggedIn(player);
         if (!GameManager.isTimerRunning()) return;
 

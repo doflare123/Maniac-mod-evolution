@@ -8,6 +8,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import org.example.maniacrevolution.data.PlayerData;
 import org.example.maniacrevolution.perk.ChargedPerk;
 import org.example.maniacrevolution.perk.Perk;
+import org.example.maniacrevolution.perk.PerkInstance;
 import org.example.maniacrevolution.perk.PerkRegistry;
 import org.example.maniacrevolution.perk.PerkType;
 
@@ -16,22 +17,29 @@ import java.util.List;
 import java.util.UUID;
 
 public final class PlayerDataSyncTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws ReflectiveOperationException {
         PerkRegistry.register(new ChargedPerk(new Perk.Builder("test_charge")
                 .type(PerkType.CHARGED).cooldown(10).manaCost(5.0f), 10, 2, 2) {});
 
         PlayerData data = loadPlayer();
+        var perk = data.getPerkInstance("test_charge");
+        check(perk != null && !perk.isOnCooldown() && perk.getChargeCount() == 0,
+                "A legacy profile keeps the selected perk and drops runtime state from the old round");
+        seedMatchCharges(perk);
         SyncPlayerDataPacket active = SyncPlayerDataPacket.periodicUpdate(data, null);
         check(active != null, "Initial synchronization");
         check(SyncPlayerDataPacket.periodicUpdate(data, active) == active,
                 "Paused active charge must resend the existing snapshot to refresh the client clock");
         verifyWirePayload(active);
 
+        data.onDisconnect(null);
+        check(data.getPerkInstance("test_charge") == perk && perk.getChargeCount() == 2,
+                "Disconnect must retain the selected perk and its charges in the current round");
         data.onGameStart(null);
         SyncPlayerDataPacket idle = expectChanged(data, active, "Charge removal");
         check(SyncPlayerDataPacket.periodicUpdate(data, idle) == null, "Idle snapshot must be suppressed");
+        verifyProfileRoundTrip(loadPlayer());
 
-        var perk = data.getPerkInstance("test_charge");
         perk.setCooldownRemaining(10);
         SyncPlayerDataPacket cooldown = expectChanged(data, idle, "Cooldown start");
         check(SyncPlayerDataPacket.periodicUpdate(data, cooldown) == null, "Unchanged cooldown must be suppressed");
@@ -80,6 +88,7 @@ public final class PlayerDataSyncTest {
     private static PlayerData loadPlayer() {
         CompoundTag perk = new CompoundTag();
         perk.putString("perkId", "test_charge");
+        perk.putInt("cooldown", 50);
         perk.putIntArray("chargeDurations", new int[]{150, 100});
         ListTag perks = new ListTag();
         perks.add(perk);
@@ -99,6 +108,24 @@ public final class PlayerDataSyncTest {
         player.getCosmeticData().addPurchase("first");
         player.getCosmeticData().setEnabled("first", true);
         return player;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void seedMatchCharges(PerkInstance perk) throws ReflectiveOperationException {
+        var charges = PerkInstance.class.getDeclaredField("chargeDurationsRemaining");
+        charges.setAccessible(true);
+        ((List<Integer>) charges.get(perk)).addAll(List.of(150, 100));
+    }
+
+    private static void verifyProfileRoundTrip(PlayerData data) {
+        data.addCoins(17);
+        data.addPurchase("one_time");
+        var restored = PlayerData.load(UUID.randomUUID(), data.save());
+        check(restored.getCoins() == 17 && restored.hasPurchased("one_time"), "Coins and purchases must be saved");
+        check(restored.getPresets().get(0).getPerkIds().equals(List.of("test_charge")), "Preset must be saved");
+        check(restored.getCosmeticData().isEnabled("first"), "Equipped cosmetic must be saved");
+        var perk = restored.getPerkInstance("test_charge");
+        check(perk != null && perk.getChargeCount() == 0, "Only the selected perk survives a restart");
     }
 
     private static void verifyWirePayload(SyncPlayerDataPacket packet) {

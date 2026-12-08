@@ -19,6 +19,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.server.level.ServerPlayer;
 import org.example.maniacrevolution.Maniacrev;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.game.GameManager;
 import org.example.maniacrevolution.perk.PerkPhase;
@@ -44,7 +45,7 @@ public final class HelsingBoltEntity extends AbstractArrow {
         DamageSource source = damageSources().arrow(this, getOwner());
         if (kind == HelsingBoltItem.Kind.SILVER) {
             boolean reversal = GameManager.getCurrentPhase() == PerkPhase.REVERSAL;
-            int maniacClass = target instanceof ServerPlayer player ? PlayerDataManager.get(player).getManiacClassId() : -1;
+            int maniacClass = target instanceof ServerPlayer player ? PlayerDataManager.getSelectedClass(player, CharacterType.MANIAC) : -1;
             damage = HelsingSilverDamage.amount(HelsingConfig.BOLT_DAMAGE.get(), reversal, maniacClass);
             if (!reversal) {
                 source = new DamageSource(level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(SILVER_CHIP), this, getOwner());

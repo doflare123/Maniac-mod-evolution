@@ -19,6 +19,7 @@ import net.minecraftforge.eventbus.api.*;
 import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.*;
 import org.example.maniacrevolution.block.ModBlocks;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.downed.*;
 import org.example.maniacrevolution.effect.ModEffects;
@@ -81,7 +82,7 @@ public final class ForesterManager {
         if (!vulnerable(player) || downed(player) || !HelsingManager.isSurvivor(player)
                 || player.hasEffect(ModEffects.SILENCE.get()) || player.hasEffect(ModEffects.STUN.get()) || trapped(player)) return false;
         return player instanceof ServerPlayer server
-                ? PlayerDataManager.get(server).getSurvivorClassId() == ForesterRules.CLASS_ID
+                ? PlayerDataManager.isSelectedClass(server, CharacterType.SURVIVOR, ForesterRules.CLASS_ID)
                 : org.example.maniacrevolution.data.ClientPlayerData.isSurvivorClass(ForesterRules.CLASS_ID);
     }
     public static boolean trapped(Player player) { return player.hasEffect(ModEffects.FORESTER_TRAPPED.get()); }

@@ -19,6 +19,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.ModItems;
+import org.example.maniacrevolution.character.CharacterType;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.downed.DownedCapability;
 import org.example.maniacrevolution.downed.DownedState;
@@ -51,7 +52,7 @@ public final class HelsingManager {
     }
     public static boolean isHelsing(ServerPlayer player) {
         if (!isSurvivor(player)) return false;
-        return PlayerDataManager.get(player).getSurvivorClassId() == HelsingConfig.CLASS_ID;
+        return PlayerDataManager.isSelectedClass(player, CharacterType.SURVIVOR, HelsingConfig.CLASS_ID);
     }
     public static boolean isFrozen(Player player) {
         return isManiac(player) && (player.hasEffect(ModEffects.HELSING_FREEZE.get())

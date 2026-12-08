@@ -25,6 +25,8 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import org.example.maniacrevolution.*;
 import org.example.maniacrevolution.block.ModBlocks;
+import org.example.maniacrevolution.character.CharacterType;
+import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.downed.*;
 import org.example.maniacrevolution.game.GameManager;
 import org.example.maniacrevolution.hack.*;
@@ -72,9 +74,8 @@ public final class EngineerManager {
     private EngineerManager() {}
 
     public static boolean classActive(ServerPlayer p) {
-        var objective = p.getScoreboard().getObjective("SurvivorClass");
-        return participant(p) && !p.isCreative() && EngineerRules.phase(GameManager.getPhaseValue()) && team(p, "survivors") && objective != null
-                && p.getScoreboard().getOrCreatePlayerScore(p.getScoreboardName(), objective).getScore() == EngineerRules.CLASS_ID;
+        return participant(p) && !p.isCreative() && EngineerRules.phase(GameManager.getPhaseValue()) && team(p, "survivors")
+                && PlayerDataManager.isSelectedClass(p, CharacterType.SURVIVOR, EngineerRules.CLASS_ID);
     }
     public static boolean active(ServerPlayer p) {
         return participant(p) && (classActive(p) || ACCOUNTS.containsKey(p.getUUID()) || p.getInventory().items.stream().anyMatch(s -> !s.isEmpty() && s.getItem() instanceof EngineerItem)

@@ -1,18 +1,23 @@
 package org.example.maniacrevolution.data;
 
+import net.minecraft.Util;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.network.PacketDistributor;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.character.CharacterType;
+import org.example.maniacrevolution.character.UniqueManiacSelection;
 import org.example.maniacrevolution.game.GameManager;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.SyncPlayerClassPacket;
@@ -20,14 +25,25 @@ import org.example.maniacrevolution.network.packets.SyncRemotePlayerClassPacket;
 import org.example.maniacrevolution.network.packets.SyncPlayerDataPacket;
 import org.example.maniacrevolution.perk.PerkPhase;
 
-import java.io.File;
+import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class PlayerDataManager {
     private static final Map<UUID, PlayerData> PLAYER_DATA = new ConcurrentHashMap<>();
     private static MinecraftServer server;
     private static final Map<UUID, SyncPlayerDataPacket> LAST_SYNC = new HashMap<>();
+    private static final Map<UUID, SelectedClasses> LAST_CLASSES = new HashMap<>();
+    private static final int SAVE_INTERVAL = 20 * 60;
+    // The server thread owns the live data. The I/O worker receives a detached NBT snapshot.
+    private static CompletableFuture<CompoundTag> saveTask;
+    private static boolean saveRequested;
 
     // ФИКС: Счётчик для периодической синхронизации кулдаунов
     private static int syncTickCounter = 0;
@@ -55,32 +71,67 @@ public class PlayerDataManager {
     }
 
     public static void syncClassToClient(ServerPlayer player) {
-        PlayerData data = get(player);
-        ModNetworking.CHANNEL.send(
-                PacketDistributor.PLAYER.with(() -> player),
-                new SyncPlayerClassPacket(CharacterType.SURVIVOR, data.getSurvivorClassId())
-        );
-        ModNetworking.CHANNEL.send(
-                PacketDistributor.PLAYER.with(() -> player),
-                new SyncPlayerClassPacket(CharacterType.MANIAC, data.getManiacClassId())
-        );
+        syncClasses(player, true);
+    }
+
+    private record SelectedClasses(int survivor, int maniac) {}
+
+    private static void syncClasses(ServerPlayer player, boolean force) {
+        SelectedClasses current = new SelectedClasses(getSelectedClass(player, CharacterType.SURVIVOR),
+                getSelectedClass(player, CharacterType.MANIAC));
+        SelectedClasses previous = LAST_CLASSES.put(player.getUUID(), current);
+        if (force || previous == null || previous.survivor() != current.survivor()) {
+            ModNetworking.sendToPlayer(new SyncPlayerClassPacket(CharacterType.SURVIVOR, current.survivor()), player);
+        }
+        if (force || previous == null || previous.maniac() != current.maniac()) {
+            ModNetworking.sendToPlayer(new SyncPlayerClassPacket(CharacterType.MANIAC, current.maniac()), player);
+        }
+        if (previous == null || previous.maniac() != current.maniac()) {
+            ModNetworking.sendToAllPlayers(new SyncRemotePlayerClassPacket(player.getUUID(), current.maniac()));
+        }
     }
 
     public static boolean setSelectedClass(ServerPlayer player, CharacterType type, int classId) {
-        if (type == CharacterType.MANIAC && !org.example.maniacrevolution.character.UniqueManiacSelection.allow(player,classId)) return false;
-        get(player).setSelectedClass(type, classId);
+        if (type == CharacterType.MANIAC && !UniqueManiacSelection.allow(player, classId)) return false;
+        writeClassScore(player, type, classId);
         syncClassToClient(player);
         return true;
     }
 
+    private static void writeClassScore(ServerPlayer player, CharacterType type, int classId) {
+        Scoreboard scoreboard = player.getScoreboard();
+        String objectiveName = type.getScoreboardName();
+        Objective objective = scoreboard.getObjective(objectiveName);
+        if (objective == null) {
+            objective = scoreboard.addObjective(objectiveName, ObjectiveCriteria.DUMMY,
+                    Component.literal(objectiveName), ObjectiveCriteria.RenderType.INTEGER);
+        }
+        scoreboard.getOrCreatePlayerScore(player.getScoreboardName(), objective).setScore(classId);
+    }
+
     public static void clearSelectedClasses(ServerPlayer player) {
-        get(player).clearSelectedClasses();
+        Scoreboard scoreboard = player.getScoreboard();
+        String name = player.getScoreboardName();
+        for (CharacterType type : CharacterType.values()) {
+            Objective objective = scoreboard.getObjective(type.getScoreboardName());
+            if (objective != null && scoreboard.hasPlayerScore(name, objective)) {
+                scoreboard.resetPlayerScore(name, objective);
+            }
+        }
         syncClassToClient(player);
-        syncPlayerClassToAll(player);
+    }
+
+    public static int getSelectedClass(ServerPlayer player, CharacterType type) {
+        Scoreboard scoreboard = player.getScoreboard();
+        Objective objective = scoreboard.getObjective(type.getScoreboardName());
+        String name = player.getScoreboardName();
+        if (objective == null || !scoreboard.hasPlayerScore(name, objective)) return -1;
+        int score = scoreboard.getOrCreatePlayerScore(name, objective).getScore();
+        return score > 0 ? score : -1;
     }
 
     public static boolean isSelectedClass(ServerPlayer player, CharacterType type, int classId) {
-        return get(player).isSelectedClass(type, classId);
+        return getSelectedClass(player, type) == classId;
     }
 
     public static void syncToAll() {
@@ -91,70 +142,43 @@ public class PlayerDataManager {
         }
     }
 
-    public static void syncPlayerClassToAll(ServerPlayer player) {
-        PlayerData data = get(player);
-        ModNetworking.sendToAllPlayers(new SyncRemotePlayerClassPacket(
-                player.getUUID(),
-                data.getManiacClassId()
-        ));
+    public static void endRound(MinecraftServer server) {
+        PLAYER_DATA.forEach((uuid, data) -> data.endRound(server.getPlayerList().getPlayer(uuid)));
     }
 
     private static void syncAllPlayerClassesTo(ServerPlayer receiver) {
         if (server == null) return;
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            PlayerData data = get(player);
+            if (player == receiver) continue;
             ModNetworking.sendToPlayer(new SyncRemotePlayerClassPacket(
                     player.getUUID(),
-                    data.getManiacClassId()
+                    getSelectedClass(player, CharacterType.MANIAC)
             ), receiver);
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public void onPlayerJoin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             PlayerData data = getOrCreate(player.getUUID());
             data.trimPerksToLimit(player);
-            migrateClassFromScoreboardIfMissing(player, data);
+            migrateLegacyClasses(player, data);
             syncToClient(player);
             syncClassToClient(player);
             syncAllPlayerClassesTo(player);
-            syncPlayerClassToAll(player);
         }
     }
 
-    private static void migrateClassFromScoreboardIfMissing(ServerPlayer player, PlayerData data) {
-        if (data.getSurvivorClassId() != -1 || data.getManiacClassId() != -1) {
-            return;
-        }
-
+    private static void migrateLegacyClasses(ServerPlayer player, PlayerData data) {
         Scoreboard scoreboard = player.getServer().getScoreboard();
-        String teamName = player.getTeam() == null ? "" : player.getTeam().getName();
-        if ("maniac".equalsIgnoreCase(teamName)) {
-            migrateClassTypeFromScoreboard(player, data, scoreboard, CharacterType.MANIAC);
-        } else if ("survivors".equalsIgnoreCase(teamName)) {
-            migrateClassTypeFromScoreboard(player, data, scoreboard, CharacterType.SURVIVOR);
-        } else {
-            migrateClassTypeFromScoreboard(player, data, scoreboard, CharacterType.SURVIVOR);
-            if (data.getSurvivorClassId() == -1) {
-                migrateClassTypeFromScoreboard(player, data, scoreboard, CharacterType.MANIAC);
+        for (CharacterType type : CharacterType.values()) {
+            int classId = data.takeLegacyClass(type);
+            if (classId <= 0) continue;
+            Objective objective = scoreboard.getObjective(type.getScoreboardName());
+            if (objective == null || !scoreboard.hasPlayerScore(player.getScoreboardName(), objective)) {
+                writeClassScore(player, type, classId);
             }
-        }
-    }
-
-    private static void migrateClassTypeFromScoreboard(ServerPlayer player, PlayerData data,
-                                                       Scoreboard scoreboard, CharacterType type) {
-        Objective objective = scoreboard.getObjective(type.getScoreboardName());
-        if (objective == null || !scoreboard.hasPlayerScore(player.getScoreboardName(), objective)) {
-            return;
-        }
-
-        int score = scoreboard.getOrCreatePlayerScore(player.getScoreboardName(), objective).getScore();
-        if (score > 0) {
-            data.setSelectedClass(type, score);
-            syncAllPlayerClassesTo(player);
-            syncPlayerClassToAll(player);
         }
     }
 
@@ -163,9 +187,11 @@ public class PlayerDataManager {
         if (event.getEntity() instanceof ServerPlayer player) {
             PlayerData data = PLAYER_DATA.get(player.getUUID());
             if (data != null) {
-                data.clearPerks(player);
+                data.onDisconnect(player);
             }
             LAST_SYNC.remove(player.getUUID());
+            LAST_CLASSES.remove(player.getUUID());
+            saveRequested = true;
         }
     }
 
@@ -195,6 +221,7 @@ public class PlayerDataManager {
                 }
 
                 if (shouldSync) {
+                    syncClasses(player, false);
                     SyncPlayerDataPacket snapshot = SyncPlayerDataPacket.periodicUpdate(data, LAST_SYNC.get(player.getUUID()));
                     if (snapshot != null) {
                         sendSnapshot(player, snapshot);
@@ -202,18 +229,24 @@ public class PlayerDataManager {
                 }
             }
         }
+        if (server.getTickCount() % SAVE_INTERVAL == 0) saveRequested = true;
+        if (saveRequested && saveTask.isDone()) startSave(server);
     }
 
     public static void load(MinecraftServer srv) {
         server = srv;
         PLAYER_DATA.clear();
         LAST_SYNC.clear();
+        LAST_CLASSES.clear();
         syncTickCounter = 0;
+        saveRequested = false;
+        saveTask = CompletableFuture.completedFuture(null);
 
-        File file = getDataFile(srv);
-        if (file.exists()) {
+        Path file = getDataFile(srv);
+        if (Files.exists(file)) {
             try {
-                CompoundTag root = NbtIo.readCompressed(file);
+                CompoundTag root = NbtIo.readCompressed(file.toFile());
+                saveTask = CompletableFuture.completedFuture(root);
                 CompoundTag playersTag = root.getCompound("players");
 
                 for (String uuidStr : playersTag.getAllKeys()) {
@@ -231,20 +264,46 @@ public class PlayerDataManager {
         }
     }
 
-    public static void save(MinecraftServer srv) {
-        File file = getDataFile(srv);
+    private static void startSave(MinecraftServer srv) {
+        saveRequested = false;
+        CompoundTag previous = saveTask.join();
+        CompoundTag root = new CompoundTag();
+        CompoundTag players = new CompoundTag();
+        PLAYER_DATA.forEach((uuid, data) -> players.put(uuid.toString(), data.save()));
+        root.put("players", players);
+        if (root.equals(previous)) return;
+
+        Path file = getDataFile(srv);
+        saveTask = CompletableFuture.supplyAsync(() -> writeSnapshot(file, root) ? root : previous, Util.ioPool());
+    }
+
+    public static void saveAndWait(MinecraftServer srv) {
+        if (server != srv) return;
+        startSave(srv);
+        saveTask.join();
+    }
+
+    private static boolean writeSnapshot(Path file, CompoundTag root) {
+        Path temporary = null;
         try {
-            CompoundTag root = new CompoundTag();
-            CompoundTag playersTag = new CompoundTag();
-
-            for (var entry : PLAYER_DATA.entrySet()) {
-                playersTag.put(entry.getKey().toString(), entry.getValue().save());
+            Files.createDirectories(file.getParent());
+            temporary = Files.createTempFile(file.getParent(), "playerdata-", ".tmp");
+            NbtIo.writeCompressed(root, temporary.toFile());
+            try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
+                channel.force(true);
             }
-
-            root.put("players", playersTag);
-            NbtIo.writeCompressed(root, file);
-        } catch (Exception e) {
-            Maniacrev.LOGGER.error("Failed to save player data", e);
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException | RuntimeException cleanupError) {
+                    e.addSuppressed(cleanupError);
+                }
+            }
+            Maniacrev.LOGGER.error("Failed to save player data to {}", file, e);
+            return false;
         }
     }
 
@@ -253,13 +312,13 @@ public class PlayerDataManager {
         server = null;
         PLAYER_DATA.clear();
         LAST_SYNC.clear();
+        LAST_CLASSES.clear();
         syncTickCounter = 0;
+        saveTask = null;
+        saveRequested = false;
     }
 
-    private static File getDataFile(MinecraftServer srv) {
-        File worldDir = srv.getWorldPath(LevelResource.ROOT).toFile();
-        File modDir = new File(worldDir, "maniacrev");
-        if (!modDir.exists()) modDir.mkdirs();
-        return new File(modDir, "playerdata.dat");
+    private static Path getDataFile(MinecraftServer srv) {
+        return srv.getWorldPath(LevelResource.ROOT).resolve("maniacrev").resolve("playerdata.dat");
     }
 }
