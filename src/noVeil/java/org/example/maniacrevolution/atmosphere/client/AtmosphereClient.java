@@ -24,6 +24,8 @@ import org.example.maniacrevolution.warden.client.WardenVisionPrototype;
 public final class AtmosphereClient {
     private AtmosphereClient() {}
 
+    public static boolean supportsVeilGraphics() { return false; }
+
     public static GraphicsMode graphicsMode() { return ClientGameSettings.getGraphicsMode(); }
     /** No shader profile; the shared fog handler uses its vanilla fallback near plane. */
     public static AtmosphereRules.Profile profile() { return AtmosphereRules.Profile.OFF; }

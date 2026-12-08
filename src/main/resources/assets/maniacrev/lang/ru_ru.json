@@ -1253,5 +1253,6 @@
   "hud.maniacrev.engineer.break": "Удерживайте ЛКМ 2 с: разрушить",
   "hud.maniacrev.engineer.collect": "Shift + ПКМ 1 с: разобрать",
   "tooltip.maniacrev.hook_aim": "Зажмите ПКМ: прицелиться; отпустите: бросить",
-  "tooltip.maniacrev.hook_cancel": "ЛКМ при прицеливании или смена предмета: отмена"
+  "tooltip.maniacrev.hook_cancel": "ЛКМ при прицеливании или смена предмета: отмена",
+  "screen.maniacrev.settings.graphics.requires_veil": "Этот раздел работает в полном объёме только в версии Maniac Revolution с поддержкой Veil. Скачайте эту версию мода и установите Veil. В текущей сборке доступен только стандартный туман Minecraft."
 }

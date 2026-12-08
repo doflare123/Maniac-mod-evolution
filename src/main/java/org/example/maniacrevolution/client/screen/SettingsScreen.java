@@ -8,7 +8,9 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import org.example.maniacrevolution.atmosphere.client.AtmosphereClient;
 import org.example.maniacrevolution.guide.MapGuideRegistry;
 import org.example.maniacrevolution.client.gui.SettingsToggle;
 import org.example.maniacrevolution.map.MapData;
@@ -47,6 +49,8 @@ public class SettingsScreen extends Screen {
     private static final int CATEGORY_HEADER_HEIGHT = 43;
     private static final int FOOTER_HEIGHT = 43;
     private static final int ROW_HEIGHT = 45;
+    private static final int GRAPHICS_DESCRIPTION_GAP = 12;
+    private static final int GRAPHICS_DESCRIPTION_LINE_HEIGHT = 11;
     private static final int ROW_GAP = 5;
 
     private static final int PANEL_BG = 0xF01B222A;
@@ -459,11 +463,10 @@ public class SettingsScreen extends Screen {
                     contentRight - contentLeft, mouseX, mouseY, now, deltaSeconds, contentAlpha);
         }
         if (currentCategory == Category.GRAPHICS) {
-            int descriptionY = rowsTop + ROW_HEIGHT + 12 + contentSlide;
-            for (var line : font.split(Component.literal(tempGraphicsMode.description()), contentRight - contentLeft - 8)) {
-                if (descriptionY + 9 > rowsBottom) break;
+            int descriptionY = Math.round(rowsTop + ROW_HEIGHT + GRAPHICS_DESCRIPTION_GAP - scrollOffset) + contentSlide;
+            for (var line : graphicsDescriptionLines()) {
                 gui.drawString(font, line, contentLeft + 4, descriptionY, withAlpha(TEXT_SECONDARY, contentAlpha), false);
-                descriptionY += 11;
+                descriptionY += GRAPHICS_DESCRIPTION_LINE_HEIGHT;
             }
         }
         gui.disableScissor();
@@ -1061,7 +1064,17 @@ public class SettingsScreen extends Screen {
 
     private int maxScroll() {
         int totalHeight = currentEntries().size() * (ROW_HEIGHT + ROW_GAP) - ROW_GAP;
+        if (currentCategory == Category.GRAPHICS) {
+            totalHeight += GRAPHICS_DESCRIPTION_GAP + graphicsDescriptionLines().size() * GRAPHICS_DESCRIPTION_LINE_HEIGHT;
+        }
         return Math.max(0, totalHeight - Math.max(1, rowsBottom - rowsTop));
+    }
+
+    private List<FormattedCharSequence> graphicsDescriptionLines() {
+        Component description = AtmosphereClient.supportsVeilGraphics()
+                ? Component.literal(tempGraphicsMode.description())
+                : Component.translatable("screen.maniacrev.settings.graphics.requires_veil");
+        return font.split(description, contentRight - contentLeft - 8);
     }
 
     private boolean hasCurrentCategorySettings() {
@@ -1119,9 +1132,12 @@ public class SettingsScreen extends Screen {
     }
 
     private List<SettingEntry> buildGraphicsEntries() {
+        boolean supportsVeil = AtmosphereClient.supportsVeilGraphics();
         return List.of(new SettingEntry("graphics", "Режим графики", "Одинаковый для всех участников",
-                "Отключить — обычный обзор без атмосферы и лимита 28 блоков. Лёгкий — простой туман. "
-                        + "Обычный — объёмный туман. Тяжёлый — подробный туман и дополнительный свет.",
+                supportsVeil
+                        ? "Отключить — обычный обзор без атмосферы и лимита 28 блоков. Лёгкий — простой туман. "
+                                + "Обычный — объёмный туман. Тяжёлый — подробный туман и дополнительный свет."
+                        : "Отключить — обычный обзор. Остальные режимы включают ванильный туман.",
                 () -> tempGraphicsMode.displayName(),
                 n -> tempGraphicsMode = tempGraphicsMode.step(-1),
                 n -> tempGraphicsMode = tempGraphicsMode.step(1),

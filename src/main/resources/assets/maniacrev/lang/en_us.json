@@ -1271,5 +1271,6 @@
   "hud.maniacrev.engineer.break": "Hold LMB for 2 s to destroy",
   "hud.maniacrev.engineer.collect": "Hold Shift + RMB for 1 s to dismantle",
   "tooltip.maniacrev.hook_aim": "Hold RMB to aim; release to throw",
-  "tooltip.maniacrev.hook_cancel": "LMB while aiming or switching items cancels"
+  "tooltip.maniacrev.hook_cancel": "LMB while aiming or switching items cancels",
+  "screen.maniacrev.settings.graphics.requires_veil": "This section only works in full with the Veil-compatible version of Maniac Revolution. Download that version of the mod and install Veil. The current build only supports vanilla Minecraft fog."
 }

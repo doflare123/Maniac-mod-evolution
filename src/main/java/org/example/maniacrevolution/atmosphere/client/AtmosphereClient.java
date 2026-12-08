@@ -56,6 +56,8 @@ public final class AtmosphereClient {
 
     private AtmosphereClient() {}
 
+    public static boolean supportsVeilGraphics() { return true; }
+
     /** Keep the original single-pass shader where the measured extra pass does not pay off. */
     public static ResourceLocation lightPipelineFor(int framebufferHeight, int sources) {
         return framebufferHeight >= 1080 && sources >= 40 ? REDUCED_LIGHT_PIPELINE : LIGHT_PIPELINE;
