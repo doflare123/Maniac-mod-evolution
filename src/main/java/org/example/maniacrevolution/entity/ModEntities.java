@@ -33,7 +33,8 @@ public class ModEntities {
                             .sized(0.98f, 0.98f)
                             .clientTrackingRange(10)
                             .updateInterval(1)
-                            .noSummon() // Нельзя заспавнить командой /summon
+                            .noSave()
+                            .noSummon()
                             .build("mimic_block")
             );
 

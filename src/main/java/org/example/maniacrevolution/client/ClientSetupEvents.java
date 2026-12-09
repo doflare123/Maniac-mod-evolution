@@ -5,6 +5,7 @@ import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import org.example.maniacrevolution.ModItems;
@@ -14,7 +15,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.block.entity.ModBlockEntities;
-import org.example.maniacrevolution.client.renderer.MimicBlockRenderer;
 import org.example.maniacrevolution.client.renderer.Agent47TabletItemRenderer;
 import org.example.maniacrevolution.client.renderer.NetherSwapProjectileRenderer;
 import org.example.maniacrevolution.client.renderer.NightmareCocoonRenderer;
@@ -46,7 +46,7 @@ public class ClientSetupEvents {
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.FORESTER_TRAP.get(), context -> new org.example.maniacrevolution.forester.ForesterTrapRenderer());
         event.registerEntityRenderer(ModEntities.PEPPER_CANISTER.get(), context -> new net.minecraft.client.renderer.entity.ThrownItemRenderer<>(context, .7F, false));
-        event.registerEntityRenderer(ModEntities.MIMIC_BLOCK.get(), MimicBlockRenderer::new);
+        event.registerEntityRenderer(ModEntities.MIMIC_BLOCK.get(), NoopRenderer::new);
         event.registerEntityRenderer(ModEntities.PLAGUE_ORB.get(), PlagueOrbRenderer::new);
         event.registerEntityRenderer(ModEntities.RAGE_BEE.get(),
                 ctx -> new net.minecraft.client.renderer.entity.BeeRenderer(ctx));

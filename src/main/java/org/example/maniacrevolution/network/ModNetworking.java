@@ -20,7 +20,7 @@ import org.example.maniacrevolution.network.packets.UpdateSettingsPacket;
 import org.example.maniacrevolution.network.packets.GiveSettingsToAllPacket;
 
 public class ModNetworking {
-    private static final String PROTOCOL_VERSION = "40";
+    private static final String PROTOCOL_VERSION = "41";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(Maniacrev.MODID, "main"),
@@ -643,6 +643,9 @@ public class ModNetworking {
         CHANNEL.messageBuilder(DownedPosePacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(DownedPosePacket::encode).decoder(DownedPosePacket::decode)
                 .consumerMainThread(DownedPosePacket::handle).add();
+        CHANNEL.messageBuilder(MimicFormPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(MimicFormPacket::encode).decoder(MimicFormPacket::decode)
+                .consumerMainThread(MimicFormPacket::handle).add();
 
         Maniacrev.LOGGER.info("Network packets registered: {} packets", packetId);
     }

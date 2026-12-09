@@ -1,31 +1,28 @@
 package org.example.maniacrevolution.perk.perks.survivor;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Pose;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
-import org.example.maniacrevolution.entity.MimicBlockEntity;
+import org.example.maniacrevolution.downed.DownedCapability;
 import org.example.maniacrevolution.perk.Perk;
 import org.example.maniacrevolution.perk.PerkPhase;
 import org.example.maniacrevolution.perk.PerkTeam;
 import org.example.maniacrevolution.perk.PerkType;
+import org.example.maniacrevolution.perk.mimic.MimicDisguise;
+import org.example.maniacrevolution.perk.mimic.MimicForm;
 
-import java.util.HashMap;
+import javax.annotation.Nullable;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
 public class MimicPerk extends Perk {
     private static final int DURATION_SECONDS = 5;
     private static final int SCAN_RADIUS = 2;
-
-    // Отслеживание активных мимиков
-    private static final Map<UUID, MimicData> ACTIVE_MIMICS = new HashMap<>();
 
     public MimicPerk() {
         super(new Builder("mimic")
@@ -42,124 +39,73 @@ public class MimicPerk extends Perk {
     }
 
     @Override
-    public void onActivate(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
-        BlockPos pos = player.blockPosition();
-
-        // Находим самый распространённый блок в радиусе 7
-        Block mostCommon = findMostCommonBlock(level, pos, SCAN_RADIUS);
-        BlockState blockState = mostCommon.defaultBlockState();
-
-        // Создаём энтити-блок
-        MimicBlockEntity mimicEntity = new MimicBlockEntity(level, player, blockState);
-        level.addFreshEntity(mimicEntity);
-
-        // Делаем игрока невидимым и неуязвимым
-        player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, DURATION_SECONDS * 20, 0, false, false));
-        player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, DURATION_SECONDS * 20, 255, false, false));
-
-        // КРИТИЧНО: Устанавливаем позу SWIMMING для уменьшения хитбокса
-        // Это уменьшает размер до 0.6 x 0.6 (как при плавании)
-//        player.setForcedPose(Pose.SWIMMING);
-
-        // Сохраняем данные
-        ACTIVE_MIMICS.put(player.getUUID(), new MimicData(
-                mimicEntity.getUUID(),
-                System.currentTimeMillis() + DURATION_SECONDS * 1000L
-        ));
-
-        player.displayClientMessage(
-                Component.literal("§aВы замаскировались под " + mostCommon.getName().getString() + "!"),
-                true
-        );
+    public boolean meetsActivationCondition(ServerPlayer player) {
+        return player.isAlive() && !player.isPassenger() && !DownedCapability.isDowned(player)
+                && MimicForm.get(player) == null && findDisguise(player) != null;
     }
 
     @Override
-    public void onTick(ServerPlayer player) {
-        UUID playerId = player.getUUID();
-        MimicData data = ACTIVE_MIMICS.get(playerId);
+    public Component getConditionNotMetMessage(ServerPlayer player) {
+        return Component.translatable("message.maniacrev.mimic.unavailable");
+    }
 
-        if (data != null) {
-            // Проверяем время окончания
-            if (System.currentTimeMillis() >= data.endTime) {
-                endMimicEffect(player);
-            }
-//            else {
-//                // Удерживаем позу SWIMMING каждый тик
-//                if (player.getForcedPose() != Pose.SWIMMING) {
-//                    player.setForcedPose(Pose.SWIMMING);
-//                }
-//            }
-        }
+    @Override
+    public void onActivate(ServerPlayer player) {
+        MimicDisguise disguise = findDisguise(player);
+        if (disguise != null) MimicForm.start(player, disguise, DURATION_SECONDS * 20);
     }
 
     @Override
     public void removePassiveEffect(ServerPlayer player) {
-        // При снятии перка снимаем и эффект мимика
-        if (ACTIVE_MIMICS.containsKey(player.getUUID())) {
-            endMimicEffect(player);
-        }
+        forceEndMimic(player);
     }
 
-    private void endMimicEffect(ServerPlayer player) {
-        MimicData data = ACTIVE_MIMICS.remove(player.getUUID());
-        if (data == null) return;
-
-//        // КРИТИЧНО: Восстанавливаем нормальную позу
-//        player.setForcedPose(Pose.STANDING);
-
-        // Удаляем энтити блока
+    @Nullable
+    private static MimicDisguise findDisguise(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        if (level.getEntity(data.entityUUID) instanceof MimicBlockEntity mimic) {
-            mimic.discard();
-        }
+        BlockPos center = player.blockPosition();
+        Map<MimicDisguise, Double> scores = new LinkedHashMap<>();
+        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-SCAN_RADIUS, -SCAN_RADIUS, -SCAN_RADIUS),
+                center.offset(SCAN_RADIUS, SCAN_RADIUS, SCAN_RADIUS))) {
+            if (!level.hasChunkAt(pos)) continue;
+            BlockState state = level.getBlockState(pos);
+            if (state.getRenderShape() != RenderShape.MODEL || state.hasBlockEntity()
+                    || state.hasOffsetFunction() || !state.getFluidState().isEmpty()) continue;
 
-        player.displayClientMessage(
-                Component.literal("§7Маскировка снята."),
-                true
-        );
+            var boxes = state.getCollisionShape(level, pos).toAabbs();
+            // Игрок может иметь только один прямоугольный хитбокс.
+            if (boxes.size() != 1) continue;
+            MimicDisguise disguise = new MimicDisguise(state, boxes.get(0));
+            if (!level.noCollision(player, disguise.boxAt(player.position()))) continue;
+
+            int exposure = exposureScore(level, pos, state, center.getY());
+            if (exposure == 0) continue;
+            double distanceWeight = 1.0 + pos.distToCenterSqr(player.getX(), player.getY() + 0.5, player.getZ());
+            scores.merge(disguise, exposure / (distanceWeight * distanceWeight), Double::sum);
+        }
+        return scores.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
     }
 
-    private Block findMostCommonBlock(ServerLevel level, BlockPos center, int radius) {
-        Map<Block, Integer> counts = new HashMap<>();
-
-        for (int x = -radius; x <= radius; x++) {
-            for (int y = -radius; y <= radius; y++) {
-                for (int z = -radius; z <= radius; z++) {
-                    BlockState state = level.getBlockState(center.offset(x, y, z));
-                    Block block = state.getBlock();
-
-                    // Пропускаем воздух, жидкости, блоки с тайл-энтити
-                    if (block == Blocks.AIR || block == Blocks.CAVE_AIR || block == Blocks.VOID_AIR) continue;
-                    if (!state.getFluidState().isEmpty()) continue;
-                    if (state.hasBlockEntity()) continue;
-
-                    counts.merge(block, 1, Integer::sum);
-                }
+    private static int exposureScore(ServerLevel level, BlockPos pos, BlockState state, int playerY) {
+        int exposure = 0;
+        for (Direction direction : Direction.values()) {
+            if (direction == Direction.DOWN && pos.getY() <= playerY) continue;
+            BlockPos neighborPos = pos.relative(direction);
+            if (!level.hasChunkAt(neighborPos)) continue;
+            BlockState neighbor = level.getBlockState(neighborPos);
+            if (!state.skipRendering(neighbor, direction)
+                    && !neighbor.isFaceSturdy(level, neighborPos, direction.getOpposite())) {
+                exposure += direction.getAxis().isHorizontal() ? 2 : 1;
             }
         }
-
-        return counts.entrySet().stream()
-                .max(Map.Entry.comparingByValue())
-                .map(Map.Entry::getKey)
-                .orElse(Blocks.STONE);
+        return exposure;
     }
 
-    // Статические методы для внешнего использования
     public static boolean isPlayerMimicking(UUID playerId) {
-        return ACTIVE_MIMICS.containsKey(playerId);
+        return MimicForm.isActive(playerId);
     }
 
     public static void forceEndMimic(ServerPlayer player) {
-        MimicData data = ACTIVE_MIMICS.remove(player.getUUID());
-        if (data != null) {
-            player.setForcedPose(null);
-
-            if (player.serverLevel().getEntity(data.entityUUID) instanceof MimicBlockEntity mimic) {
-                mimic.discard();
-            }
-        }
+        MimicForm.end(player);
     }
-
-    private record MimicData(UUID entityUUID, long endTime) {}
 }
