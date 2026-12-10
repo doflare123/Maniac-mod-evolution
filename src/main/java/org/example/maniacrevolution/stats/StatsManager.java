@@ -49,7 +49,10 @@ public final class StatsManager {
 
     public static void onServerStarted(MinecraftServer server) {
         currentServer = server; active = null; sessionId = UUID.randomUUID().toString();
-        StatsConfig.load(); StatsTransport.start();
+        StatsConfig.load(server.isDedicatedServer()
+                ? net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("maniacrev-stats.properties")
+                : null);
+        StatsTransport.start();
     }
     public static void onServerStopping() {
         if (active != null && !active.submitted) submitUnfinished("server_stopping");

@@ -15,9 +15,9 @@ certificate pin in `src/main/resources/stats-receiver.sha256`, certificate valid
 The certificate expires in October 2028; renewing a certificate requires distributing its new pin.
 No certificate validation is disabled.
 
-The release JAR contains its sender settings and starts collecting/uploading automatically on
-dedicated and integrated servers. Players install only the mod and map; no separate config is needed.
-`processResources` bundles the maintainer's existing `.local-stats/maniacrev-stats.properties`:
+To enable uploads on a dedicated server, create `config/maniacrev-stats.properties`
+in the server installation, restrict read access to the server account, and restart the server.
+Provision a separate sender token in the receiver's private configuration for each trusted server.
 
 ```properties
 enabled=true
@@ -25,11 +25,10 @@ endpoint=https://5.83.140.208:25912/v1/matches
 token=YOUR_INGEST_TOKEN
 ```
 
-The ingestion token is intentionally bundled in the public JAR. Database credentials and TLS private key
-remain only on the bot. The token is extractable and cannot prove that a match was genuine;
-the receiver treats submissions as reported results, not authoritative gameplay.
-External config files and environment tokens are not read. Setting `enabled=false` in the build's
-sender settings disables collection/upload. `/maniacrev offsendstats` persists per player,
+When upgrading from a release with a bundled token, revoke that token on the receiver
+and provision fresh tokens for trusted servers. Integrated servers and dedicated servers
+without a sender configuration skip collection and upload. Setting `enabled=false` also
+disables collection and upload. `/maniacrev offsendstats` persists per player,
 survives respawn and excludes that participant's individual records from current/future packets.
 Total team counts remain aggregated; packets contain no player names, player UUIDs, chat, IPs or full item NBT.
 
@@ -46,7 +45,6 @@ It is baked into the JAR, sent as `modStatsVersion` and stored in
 `mr_stats_matches.mod_stats_version`. Both balance views group by this label as well as the
 existing mod version, so different balance builds do not mix. Minecraft version remains in
 the raw packet as `minecraftVersion`. Old packets/rows without this label use `unknown`.
-This build parameter is independent of the bundled sender token.
 
 Example: `SELECT * FROM mr_stats_perk_balance WHERE mod_stats_version='1';`
 

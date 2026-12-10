@@ -1,11 +1,13 @@
 package org.example.maniacrevolution.stats;
 
-import org.example.maniacrevolution.Maniacrev;
+import com.mojang.logging.LogUtils;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Properties;
 
 /**
- * HTTPS sender defaults bundled in the mod; database credentials stay on the receiver.
+ * Sender credentials belong to the server installation.
  */
 public final class StatsConfig {
 
@@ -14,11 +16,14 @@ public final class StatsConfig {
     private static String token = "";
     private static boolean enabled;
 
-    public static void load() {
+    static void load(Path file) {
+        endpoint = null;
+        token = "";
+        enabled = false;
+        if (file == null || Files.notExists(file)) return;
         Properties p = new Properties();
         try {
-            try (var in = StatsConfig.class.getResourceAsStream("/maniacrev-stats.properties")) {
-                if (in == null) throw new IllegalStateException("Bundled stats sender settings are missing");
+            try (var in = Files.newInputStream(file)) {
                 p.load(in);
             }
             endpoint = URI.create(p.getProperty("endpoint", DEFAULT_ENDPOINT));
@@ -29,10 +34,11 @@ public final class StatsConfig {
                 throw new IllegalArgumentException("Stats endpoint must be HTTPS without credentials/query");
             }
             if (token.isEmpty()) enabled = false;
-            if (!enabled) Maniacrev.LOGGER.info("[Stats] Upload disabled in this build");
+            if (!enabled) token = "";
         } catch (Exception e) {
             enabled = false;
-            Maniacrev.LOGGER.warn("[Stats] Invalid sender configuration ({})", e.getClass().getSimpleName());
+            token = "";
+            LogUtils.getLogger().warn("[Stats] Invalid sender configuration in {} ({})", file, e.getClass().getSimpleName());
         }
     }
     public static boolean isValid() { return enabled; }

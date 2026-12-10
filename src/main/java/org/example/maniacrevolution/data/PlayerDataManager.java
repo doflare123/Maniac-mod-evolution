@@ -234,7 +234,8 @@ public class PlayerDataManager {
     }
 
     public static void load(MinecraftServer srv) {
-        server = srv;
+        // Saving is enabled only after the entire profile file was read successfully.
+        server = null;
         PLAYER_DATA.clear();
         LAST_SYNC.clear();
         LAST_CLASSES.clear();
@@ -243,25 +244,33 @@ public class PlayerDataManager {
         saveTask = CompletableFuture.completedFuture(null);
 
         Path file = getDataFile(srv);
-        if (Files.exists(file)) {
-            try {
-                CompoundTag root = NbtIo.readCompressed(file.toFile());
-                saveTask = CompletableFuture.completedFuture(root);
-                CompoundTag playersTag = root.getCompound("players");
-
-                for (String uuidStr : playersTag.getAllKeys()) {
-                    try {
-                        UUID uuid = UUID.fromString(uuidStr);
-                        CompoundTag playerTag = playersTag.getCompound(uuidStr);
-                        PLAYER_DATA.put(uuid, PlayerData.load(uuid, playerTag));
-                    } catch (IllegalArgumentException e) {
-                        Maniacrev.LOGGER.warn("Invalid UUID: {}", uuidStr);
-                    }
-                }
-            } catch (Exception e) {
-                Maniacrev.LOGGER.error("Failed to load player data", e);
-            }
+        try {
+            saveTask = CompletableFuture.completedFuture(readProfiles(file, PLAYER_DATA));
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalStateException("Cannot load player profiles from " + file
+                    + ". Restore the file from backup before restarting the server.", e);
         }
+        server = srv;
+    }
+
+    static CompoundTag readProfiles(Path file, Map<UUID, PlayerData> profiles) throws IOException {
+        if (Files.notExists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null;
+        CompoundTag root = NbtIo.readCompressed(file.toFile());
+        if (!root.contains("players", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            throw new IOException("Missing or invalid players compound");
+        }
+        CompoundTag players = root.getCompound("players");
+        Map<UUID, PlayerData> loaded = new HashMap<>();
+        for (String key : players.getAllKeys()) {
+            UUID uuid = UUID.fromString(key);
+            if (!uuid.toString().equalsIgnoreCase(key) || loaded.containsKey(uuid)
+                    || !players.contains(key, net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+                throw new IOException("Invalid or duplicate player profile: " + key);
+            }
+            loaded.put(uuid, PlayerData.load(uuid, players.getCompound(key)));
+        }
+        profiles.putAll(loaded);
+        return root;
     }
 
     private static void startSave(MinecraftServer srv) {

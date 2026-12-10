@@ -179,6 +179,20 @@ tasks.register('verifyAtmosphere', JavaExec) {
     mainClass = 'org.example.maniacrevolution.atmosphere.AtmosphereRulesTest'
 }
 
+tasks.register('verifyProfileLoad', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.example.maniacrevolution.data.ProfileLoadTest'
+}
+
+tasks.register('verifyStatsConfig', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.example.maniacrevolution.stats.StatsConfigTest'
+}
+
 tasks.register('verifyAtmosphereLightCache', JavaExec) {
     group = 'verification'
     description = 'Checks section light cache invalidation, bounded memory and stable lamp rows.'
@@ -196,18 +210,7 @@ tasks.register('verifyAtmosphereBenchmark', JavaExec) {
 }
 
 tasks.named('processResources', ProcessResources).configure {
-    // The release JAR includes the ingestion token; only the bot holds DB credentials.
-    // Use the existing local sender settings without publishing the token in source control.
-    def senderSettings = layout.projectDirectory.file('.local-stats/maniacrev-stats.properties')
-    inputs.file(senderSettings)
-    from(senderSettings) { into '' }
-    doFirst {
-        def senderProperties = new Properties()
-        senderSettings.asFile.withInputStream { senderProperties.load(it) }
-        if (!senderProperties.getProperty('token', '').trim()) {
-            throw new GradleException('Bundled statistics sender token is missing')
-        }
-    }
+    exclude '**/maniacrev-stats.properties'
     var replaceProperties = [
             minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
             forge_version: forge_version, forge_version_range: forge_version_range,
@@ -408,6 +411,7 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
 }
 
 tasks.named('check') {
+    dependsOn tasks.named('verifyProfileLoad'), tasks.named('verifyStatsConfig')
     dependsOn tasks.named('verifyNetworkProtocol')
     dependsOn tasks.named('verifyStamina')
     dependsOn tasks.named('verifyEngineer')
@@ -440,6 +444,7 @@ tasks.register('verifyEngineer', JavaExec) {
 // ──────────────────────────────────────────────────────────────────
 
 tasks.named('jar', Jar).configure {
+    exclude '**/maniacrev-stats.properties'
     archiveClassifier = graphicsVariant
     destinationDirectory = layout.projectDirectory.dir('build/libs')
     manifest {
@@ -468,6 +473,9 @@ tasks.register('verifyVeilVariant') {
         new java.util.jar.JarFile(artifact).withCloseable { jarFile ->
             def entries = jarFile.entries().toList()
             def names = entries.collect { it.name }
+            if (names.any { it.tokenize('/').last() == 'maniacrev-stats.properties' }) {
+                throw new GradleException("Private sender settings in ${artifact}")
+            }
             def textOf = { name -> jarFile.getInputStream(jarFile.getJarEntry(name)).getText('UTF-8') }
             def hasVeilDependency = textOf('META-INF/mods.toml').contains('modId="veil"')
             def hasMixinConfig = names.contains('maniacrev.veil-development.mixins.json')
