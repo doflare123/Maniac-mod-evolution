@@ -40,7 +40,7 @@ public class ApplyPresetPacket {
                         Component.literal("§aПресет применён!"), false);
             } else {
                 player.displayClientMessage(
-                        Component.literal("§cПресет не найден!"), true);
+                        Component.literal("§cПресет недоступен. Проверьте набор перков, команду и лимит слотов."), true);
             }
 
             PlayerDataManager.syncToClient(player);

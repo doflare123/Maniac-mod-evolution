@@ -68,8 +68,9 @@ Example: `SELECT * FROM mr_stats_perk_balance WHERE mod_stats_version='1';`
   per participant and 512 significant timeline events per match. Overflow is reported explicitly.
 - Network, JSON serialization and disk IO use one worker. Queue: eight in-memory jobs, 200 pending
   files, max 512 KiB per packet, up to five retries per batch and exponential backoff up to 15 minutes.
-  Queue overflow reports an error instead of silently pretending to save. Rejected packets are kept
-  as `.json.rejected`; review/remove them manually. Abrupt process termination can lose an active match
+  On shutdown, the server finishes pending local writes and saves the final match for a later upload.
+  Queue overflow reports an error. Rejected packets are kept as `.json.rejected` up to 32 files
+  and 16 MiB combined, with newer reports retained first. Abrupt process termination can lose an active match
   or jobs not yet persisted; the outbox survives normal network failures and subsequent launches.
 - Receiver: two concurrent submissions, two DB connections, bounded DB wait queue, 512 KiB request limit,
   30 submissions per minute per sender and connection/request timeouts. Only transaction commit produces

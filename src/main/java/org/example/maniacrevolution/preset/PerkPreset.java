@@ -13,15 +13,26 @@ public class PerkPreset {
     private String name;
     private final List<String> perkIds;
     private long createdAt;
+    private final Runnable onChange;
 
     public PerkPreset(String name, List<String> perkIds) {
+        this(name, perkIds, () -> {});
+    }
+
+    public PerkPreset(String name, List<String> perkIds, Runnable onChange) {
+        this.onChange = onChange;
         this.name = name;
         this.perkIds = perkIds.stream().map(PerkRegistry::canonicalId).distinct().toList();
         this.createdAt = System.currentTimeMillis();
     }
 
     public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
+    public void setName(String name) {
+        if (!java.util.Objects.equals(this.name, name)) {
+            this.name = name;
+            onChange.run();
+        }
+    }
 
     public List<String> getPerkIds() {
         return perkIds;
@@ -44,6 +55,10 @@ public class PerkPreset {
     }
 
     public static PerkPreset load(CompoundTag tag) {
+        return load(tag, () -> {});
+    }
+
+    public static PerkPreset load(CompoundTag tag, Runnable onChange) {
         String name = tag.getString("name");
         List<String> perks = new ArrayList<>();
 
@@ -52,7 +67,7 @@ public class PerkPreset {
             perks.add(perksTag.getString(i));
         }
 
-        PerkPreset preset = new PerkPreset(name, perks);
+        PerkPreset preset = new PerkPreset(name, perks, onChange);
         preset.createdAt = tag.getLong("created");
         return preset;
     }

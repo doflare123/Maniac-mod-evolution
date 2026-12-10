@@ -55,7 +55,11 @@ public final class StatsManager {
         StatsTransport.start();
     }
     public static void onServerStopping() {
-        if (active != null && !active.submitted) submitUnfinished("server_stopping");
+        if (active != null && !active.submitted) {
+            active.quality.add("server_stopping");
+            freeze(currentServer, "server_stopping");
+            StatsTransport.saveFinal(packet(active, -1));
+        }
         StatsTransport.stop(); active = null; currentServer = null;
     }
     public static void onPlayerLoggedIn(ServerPlayer player) {

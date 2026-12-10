@@ -15,6 +15,10 @@ import java.util.*;
 
 public class PlayerData {
     private final UUID playerUuid;
+    private java.util.function.Consumer<UUID> onChange = id -> {};
+
+    void trackChanges(java.util.function.Consumer<UUID> listener) { onChange = listener; }
+    private void changed() { onChange.accept(playerUuid); }
 
     // Система уровней
     private int level = 1;
@@ -36,7 +40,7 @@ public class PlayerData {
     private int maxPresets = 2;
 
     // Косметика
-    private final CosmeticData cosmeticData = new CosmeticData();
+    private final CosmeticData cosmeticData = new CosmeticData(this::changed);
 
     public PlayerData(UUID uuid) {
         this.playerUuid = uuid;
@@ -60,6 +64,8 @@ public class PlayerData {
     }
 
     public void addExperience(int amount) {
+        if (amount == 0) return;
+        changed();
         experience += amount;
         while (experience >= getExperienceForNextLevel()) {
             experience -= getExperienceForNextLevel();
@@ -73,12 +79,14 @@ public class PlayerData {
     }
 
     public void addCoins(int amount) {
+        if (amount == 0) return;
+        changed();
         coins += amount;
     }
 
     public boolean spendCoins(int amount) {
         if (coins >= amount) {
-            coins -= amount;
+            addCoins(-amount);
             return true;
         }
         return false;
@@ -95,7 +103,7 @@ public class PlayerData {
     }
 
     public void addPurchase(String itemId) {
-        purchasedItems.add(itemId);
+        if (purchasedItems.add(itemId)) changed();
     }
 
     // === Перки ===
@@ -135,6 +143,7 @@ public class PlayerData {
         }
 
         selectedPerks.add(new PerkInstance(perk));
+        changed();
 
         return true;
     }
@@ -143,6 +152,7 @@ public class PlayerData {
         if (index >= 0 && index < selectedPerks.size()) {
             selectedPerks.get(index).onRemove(player);
             selectedPerks.remove(index);
+            changed();
             if (activePerkIndex >= selectedPerks.size()) {
                 activePerkIndex = Math.max(0, selectedPerks.size() - 1);
             }
@@ -151,6 +161,8 @@ public class PlayerData {
     }
 
     public void clearPerks(ServerPlayer player) {
+        if (selectedPerks.isEmpty()) return;
+        changed();
         for (PerkInstance inst : selectedPerks) {
             inst.onRemove(player);
         }
@@ -181,6 +193,7 @@ public class PlayerData {
     public void switchActivePerk() {
         if (selectedPerks.size() > 1) {
             activePerkIndex = (activePerkIndex + 1) % selectedPerks.size();
+            changed();
         }
     }
 
@@ -192,37 +205,45 @@ public class PlayerData {
 
     public int getMaxPresets() { return maxPresets; }
 
-    public void increaseMaxPresets() { maxPresets++; }
+    public void increaseMaxPresets() { maxPresets++; changed(); }
 
     public boolean createPreset(String name, List<String> perkIds, ServerPlayer player) {
         if (presets.size() >= maxPresets) return false;
         if (perkIds.isEmpty()
                 || perkIds.size() > GameSettings.get(player.server).getPerkLimit()) return false;
 
-        presets.add(new PerkPreset(name, perkIds));
+        presets.add(new PerkPreset(name, perkIds, this::changed));
+        changed();
         return true;
     }
 
     public boolean deletePreset(int index) {
         if (index >= 0 && index < presets.size()) {
             presets.remove(index);
+            changed();
             return true;
         }
         return false;
     }
 
     public boolean applyPreset(int index, ServerPlayer player) {
+        return applyPreset(index, player, GameSettings.get(player.server).getPerkLimit(), PerkTeam.fromPlayer(player));
+    }
+
+    boolean applyPreset(int index, ServerPlayer player, int limit, PerkTeam team) {
         if (index < 0 || index >= presets.size()) return false;
 
         PerkPreset preset = presets.get(index);
-        clearPerks(player);
-
+        if (preset.getPerkCount() == 0 || preset.getPerkCount() > limit) return false;
+        List<PerkInstance> replacement = new ArrayList<>();
         for (String perkId : preset.getPerkIds()) {
             Perk perk = PerkRegistry.getPerk(perkId);
-            if (perk != null) {
-                selectPerk(perk, player);
-            }
+            if (perk == null || (team != null && !perk.isAvailableForTeam(team))) return false;
+            replacement.add(new PerkInstance(perk));
         }
+        clearPerks(player);
+        selectedPerks.addAll(replacement);
+        changed();
         return true;
     }
 
@@ -238,10 +259,12 @@ public class PlayerData {
         if (type == CharacterType.SURVIVOR) {
             int classId = legacySurvivorClassId;
             legacySurvivorClassId = -1;
+            if (classId > 0) changed();
             return classId;
         }
         int classId = legacyManiacClassId;
         legacyManiacClassId = -1;
+        if (classId > 0) changed();
         return classId;
     }
 
@@ -320,7 +343,7 @@ public class PlayerData {
         // Пресеты
         ListTag presetsTag = tag.getList("presets", Tag.TAG_COMPOUND);
         for (int i = 0; i < presetsTag.size(); i++) {
-            PerkPreset preset = PerkPreset.load(presetsTag.getCompound(i));
+            PerkPreset preset = PerkPreset.load(presetsTag.getCompound(i), data::changed);
             if (preset != null) data.presets.add(preset);
         }
 

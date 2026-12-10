@@ -1,6 +1,5 @@
 package org.example.maniacrevolution.stats;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonParser;
 import net.minecraftforge.fml.loading.FMLPaths;
 import org.example.maniacrevolution.Maniacrev;
@@ -15,15 +14,19 @@ import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Set;
+import java.io.IOException;
+import static org.example.maniacrevolution.stats.StatsOutbox.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** One network/disk worker, bounded persistent outbox, no network work on server ticks. */
 final class StatsTransport {
     static final int QUEUED = -3;
-    private static final Gson GSON = new Gson();
-    private static final Path OUTBOX = FMLPaths.GAMEDIR.get().resolve("maniacrev/stats-outbox");
+    private static Path outbox;
     private static final AtomicInteger PENDING = new AtomicInteger();
+    // Each task ends at the local rename. Shutdown can finish these independently of HTTPS.
+    private static final Set<FutureTask<Path>> pendingWrites = ConcurrentHashMap.newKeySet();
     private static ScheduledThreadPoolExecutor worker;
     private static HttpClient client;
     private static long nextRetry;
@@ -32,23 +35,52 @@ final class StatsTransport {
     static synchronized void start() {
         stop();
         if (!StatsConfig.isValid()) return;
+        outbox = FMLPaths.GAMEDIR.get().resolve("maniacrev/stats-outbox");
         try {
             client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
                     .sslContext(tlsContext()).followRedirects(HttpClient.Redirect.NEVER).build();
-            worker = new ScheduledThreadPoolExecutor(1, r -> {
+            startWorker(outbox, new ScheduledThreadPoolExecutor(1, r -> {
                 Thread t = new Thread(r, "ManiacrevStats-HTTPS"); t.setDaemon(true); return t;
-            });
-            worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
-            worker.scheduleWithFixedDelay(StatsTransport::retry, 5, 30, TimeUnit.SECONDS);
+            }));
         } catch (Exception e) {
             Maniacrev.LOGGER.error("[Stats] Cannot initialize HTTPS ({})", e.getClass().getSimpleName());
         }
     }
 
+    static void startWorker(Path directory, ScheduledThreadPoolExecutor executor) {
+        outbox = directory;
+        worker = executor;
+        worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+        worker.execute(() -> {
+            try { pruneRejected(directory); }
+            catch (IOException e) { Maniacrev.LOGGER.warn("[Stats] Cannot prune rejected reports", e); }
+        });
+        worker.scheduleWithFixedDelay(StatsTransport::retry, 5, 30, TimeUnit.SECONDS);
+    }
+
     static synchronized void stop() {
         if (worker != null) worker.shutdown();
+        boolean interrupted = false;
+        for (FutureTask<Path> write : pendingWrites) {
+            write.run();
+            while (true) {
+                try { write.get(); break; }
+                catch (ExecutionException e) {
+                    Maniacrev.LOGGER.error("[Stats] Cannot save pending match", e.getCause());
+                    break;
+                }
+                catch (InterruptedException e) { interrupted = true; }
+            }
+        }
         worker = null;
+        if (interrupted) Thread.currentThread().interrupt();
     }
+
+    static synchronized void saveFinal(Map<String, Object> packet) {
+        try { persist(outbox, packet); }
+        catch (Exception e) { Maniacrev.LOGGER.error("[Stats] Cannot save final match {}", packet.get("matchId"), e); }
+    }
+
 
     static synchronized CompletableFuture<Integer> send(Map<String, Object> packet) {
         if (worker == null || worker.isShutdown()) return CompletableFuture.completedFuture(StatsManager.RESULT_ERROR);
@@ -56,27 +88,20 @@ final class StatsTransport {
             PENDING.decrementAndGet(); return CompletableFuture.completedFuture(StatsManager.RESULT_ERROR);
         }
         CompletableFuture<Integer> result = new CompletableFuture<>();
-        worker.execute(() -> {
+        var executor = worker;
+        Path directory = outbox;
+        var write = new FutureTask<Path>(() -> persist(directory, packet));
+        pendingWrites.add(write);
+        executor.execute(() -> {
             try {
-                Files.createDirectories(OUTBOX);
-                Path file = OUTBOX.resolve(packet.get("matchId") + ".json");
-                if (!Files.exists(file)) {
-                    try (var files = Files.list(OUTBOX)) {
-                        if (files.filter(p -> p.toString().endsWith(".json")).limit(201).count() >= 200) {
-                            throw new IllegalStateException("Outbox full");
-                        }
-                    }
-                    byte[] json = GSON.toJson(packet).getBytes(StandardCharsets.UTF_8);
-                    if (json.length > 512 * 1024) throw new IllegalStateException("Packet too large");
-                    Path temp = OUTBOX.resolve(packet.get("matchId") + ".tmp");
-                    Files.write(temp, json);
-                    Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
-                }
-                result.complete(upload(file));
+                write.run();
+                Path file = write.get();
+                pendingWrites.remove(write);
+                result.complete(executor.isShutdown() ? QUEUED : upload(file));
             } catch (Exception e) {
                 Maniacrev.LOGGER.warn("[Stats] Failed to persist match ({})", e.getClass().getSimpleName());
                 result.complete(StatsManager.RESULT_ERROR);
-            } finally { PENDING.decrementAndGet(); }
+            } finally { pendingWrites.remove(write); PENDING.decrementAndGet(); }
         });
         return result;
     }
@@ -102,7 +127,7 @@ final class StatsTransport {
                 return id;
             }
             if (response.statusCode() == 400 || response.statusCode() == 409 || response.statusCode() == 413 || response.statusCode() == 422) {
-                Files.move(file, file.resolveSibling(file.getFileName() + ".rejected"), StandardCopyOption.REPLACE_EXISTING);
+                reject(file);
                 Maniacrev.LOGGER.warn("[Stats] Packet rejected, HTTP {}", response.statusCode());
                 return StatsManager.RESULT_ERROR;
             }
@@ -117,17 +142,18 @@ final class StatsTransport {
     }
 
     private static void retry() {
-        if (System.currentTimeMillis() < nextRetry || !Files.isDirectory(OUTBOX)) return;
-        try (var files = Files.list(OUTBOX)) {
+        if (System.currentTimeMillis() < nextRetry || !Files.isDirectory(outbox)) return;
+        try (var files = Files.list(outbox)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".json")).sorted().limit(5).toList()) {
                 if (Files.size(file) > 512 * 1024) {
-                    Files.move(file, file.resolveSibling(file.getFileName() + ".rejected"), StandardCopyOption.REPLACE_EXISTING);
+                    reject(file);
                     continue;
                 }
                 if (upload(file) == QUEUED) break;
             }
         } catch (Exception e) { Maniacrev.LOGGER.warn("[Stats] Outbox retry failed ({})", e.getClass().getSimpleName()); }
     }
+
 
     private static SSLContext tlsContext() throws Exception {
         String pin;

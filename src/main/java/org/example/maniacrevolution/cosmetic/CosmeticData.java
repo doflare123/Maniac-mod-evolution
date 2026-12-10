@@ -12,6 +12,10 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.*;
 
 public class CosmeticData {
+    private final Runnable onChange;
+
+    public CosmeticData() { this(() -> {}); }
+    public CosmeticData(Runnable onChange) { this.onChange = onChange; }
     // Купленные косметические эффекты
     private final Set<String> purchasedCosmetics = new HashSet<>();
 
@@ -28,7 +32,10 @@ public class CosmeticData {
     }
 
     public void addPurchase(String cosmeticId) {
-        if (purchasedCosmetics.add(cosmeticId)) purchasedSnapshot = null;
+        if (purchasedCosmetics.add(cosmeticId)) {
+            purchasedSnapshot = null;
+            onChange.run();
+        }
     }
 
     public Set<String> getPurchasedCosmetics() {
@@ -45,7 +52,10 @@ public class CosmeticData {
         if (!purchasedCosmetics.contains(cosmeticId)) return;
 
         boolean changed = enabled ? enabledCosmetics.add(cosmeticId) : enabledCosmetics.remove(cosmeticId);
-        if (changed) enabledSnapshot = null;
+        if (changed) {
+            enabledSnapshot = null;
+            onChange.run();
+        }
     }
 
     public void toggleEnabled(String cosmeticId) {

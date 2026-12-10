@@ -42,7 +42,9 @@ public class PlayerDataManager {
     private static final Map<UUID, SelectedClasses> LAST_CLASSES = new HashMap<>();
     private static final int SAVE_INTERVAL = 20 * 60;
     // The server thread owns the live data. The I/O worker receives a detached NBT snapshot.
-    private static CompletableFuture<CompoundTag> saveTask;
+    private static final Set<UUID> dirtyProfiles = new HashSet<>();
+    private static CompoundTag snapshot;
+    private static CompletableFuture<Boolean> saveTask;
     private static boolean saveRequested;
 
     // ФИКС: Счётчик для периодической синхронизации кулдаунов
@@ -50,7 +52,12 @@ public class PlayerDataManager {
     private static final int SYNC_INTERVAL = 10; // Каждые 10 тиков (0.5 сек)
 
     public static PlayerData getOrCreate(UUID uuid) {
-        return PLAYER_DATA.computeIfAbsent(uuid, PlayerData::new);
+        return PLAYER_DATA.computeIfAbsent(uuid, id -> {
+            PlayerData data = new PlayerData(id);
+            data.trackChanges(dirtyProfiles::add);
+            dirtyProfiles.add(id);
+            return data;
+        });
     }
 
     public static PlayerData get(ServerPlayer player) {
@@ -230,27 +237,36 @@ public class PlayerDataManager {
             }
         }
         if (server.getTickCount() % SAVE_INTERVAL == 0) saveRequested = true;
-        if (saveRequested && saveTask.isDone()) startSave(server);
+        if (saveRequested && saveTask.isDone()) startSave(getDataFile(server));
     }
 
     public static void load(MinecraftServer srv) {
         // Saving is enabled only after the entire profile file was read successfully.
         server = null;
+        loadProfiles(getDataFile(srv));
+        server = srv;
+    }
+
+    static void loadProfiles(Path file) {
         PLAYER_DATA.clear();
         LAST_SYNC.clear();
         LAST_CLASSES.clear();
         syncTickCounter = 0;
         saveRequested = false;
-        saveTask = CompletableFuture.completedFuture(null);
+        dirtyProfiles.clear();
+        saveTask = CompletableFuture.completedFuture(true);
 
-        Path file = getDataFile(srv);
         try {
-            saveTask = CompletableFuture.completedFuture(readProfiles(file, PLAYER_DATA));
+            snapshot = readProfiles(file, PLAYER_DATA);
+            if (snapshot == null) {
+                snapshot = new CompoundTag();
+                snapshot.put("players", new CompoundTag());
+            }
+            PLAYER_DATA.values().forEach(data -> data.trackChanges(dirtyProfiles::add));
         } catch (IOException | RuntimeException e) {
             throw new IllegalStateException("Cannot load player profiles from " + file
                     + ". Restore the file from backup before restarting the server.", e);
         }
-        server = srv;
     }
 
     static CompoundTag readProfiles(Path file, Map<UUID, PlayerData> profiles) throws IOException {
@@ -261,35 +277,40 @@ public class PlayerDataManager {
         }
         CompoundTag players = root.getCompound("players");
         Map<UUID, PlayerData> loaded = new HashMap<>();
-        for (String key : players.getAllKeys()) {
+        for (String key : List.copyOf(players.getAllKeys())) {
             UUID uuid = UUID.fromString(key);
             if (!uuid.toString().equalsIgnoreCase(key) || loaded.containsKey(uuid)
                     || !players.contains(key, net.minecraft.nbt.Tag.TAG_COMPOUND)) {
                 throw new IOException("Invalid or duplicate player profile: " + key);
             }
             loaded.put(uuid, PlayerData.load(uuid, players.getCompound(key)));
+            if (!key.equals(uuid.toString())) {
+                if (players.contains(uuid.toString())) throw new IOException("Duplicate profile: " + key);
+                players.put(uuid.toString(), players.getCompound(key));
+                players.remove(key);
+            }
         }
         profiles.putAll(loaded);
         return root;
     }
 
-    private static void startSave(MinecraftServer srv) {
+    static CompletableFuture<Boolean> startSave(Path file) {
         saveRequested = false;
-        CompoundTag previous = saveTask.join();
-        CompoundTag root = new CompoundTag();
-        CompoundTag players = new CompoundTag();
-        PLAYER_DATA.forEach((uuid, data) -> players.put(uuid.toString(), data.save()));
-        root.put("players", players);
-        if (root.equals(previous)) return;
+        boolean previousSaved = saveTask.join();
+        if (dirtyProfiles.isEmpty() && previousSaved) return saveTask;
+        // The previous writer has finished. Only now may the server update this NBT tree.
+        CompoundTag root = snapshot;
+        CompoundTag players = root.getCompound("players");
+        for (UUID id : dirtyProfiles) players.put(id.toString(), PLAYER_DATA.get(id).save());
+        dirtyProfiles.clear();
 
-        Path file = getDataFile(srv);
-        saveTask = CompletableFuture.supplyAsync(() -> writeSnapshot(file, root) ? root : previous, Util.ioPool());
+        saveTask = CompletableFuture.supplyAsync(() -> writeSnapshot(file, root), Util.ioPool());
+        return saveTask;
     }
 
     public static void saveAndWait(MinecraftServer srv) {
         if (server != srv) return;
-        startSave(srv);
-        saveTask.join();
+        startSave(getDataFile(srv)).join();
     }
 
     private static boolean writeSnapshot(Path file, CompoundTag root) {
@@ -324,6 +345,8 @@ public class PlayerDataManager {
         LAST_CLASSES.clear();
         syncTickCounter = 0;
         saveTask = null;
+        snapshot = null;
+        dirtyProfiles.clear();
         saveRequested = false;
     }
 

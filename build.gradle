@@ -193,6 +193,13 @@ tasks.register('verifyStatsConfig', JavaExec) {
     mainClass = 'org.example.maniacrevolution.stats.StatsConfigTest'
 }
 
+tasks.register('verifyStatsOutbox', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.example.maniacrevolution.stats.StatsOutboxTest'
+}
+
 tasks.register('verifyAtmosphereLightCache', JavaExec) {
     group = 'verification'
     description = 'Checks section light cache invalidation, bounded memory and stable lamp rows.'
@@ -411,7 +418,7 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
 }
 
 tasks.named('check') {
-    dependsOn tasks.named('verifyProfileLoad'), tasks.named('verifyStatsConfig')
+    dependsOn tasks.named('verifyProfileLoad'), tasks.named('verifyStatsConfig'), tasks.named('verifyStatsOutbox')
     dependsOn tasks.named('verifyNetworkProtocol')
     dependsOn tasks.named('verifyStamina')
     dependsOn tasks.named('verifyEngineer')
