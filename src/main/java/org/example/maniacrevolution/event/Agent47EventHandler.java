@@ -23,6 +23,11 @@ public class Agent47EventHandler {
     }
 
     @SubscribeEvent
+    public static void onPlayerClone(PlayerEvent.Clone event) {
+        Agent47MoneyManager.saveMoney(event.getEntity());
+    }
+
+    @SubscribeEvent
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
             Agent47MoneyManager.onPlayerLogout(player.getUUID());

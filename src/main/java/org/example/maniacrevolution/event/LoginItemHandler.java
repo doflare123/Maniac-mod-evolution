@@ -13,6 +13,7 @@ import org.example.maniacrevolution.ModItems;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.SyncSettingsPacket;
 import org.example.maniacrevolution.pregame.PreGameReadyManager;
+import org.example.maniacrevolution.readiness.ReadinessManager;
 import org.example.maniacrevolution.settings.GameSettings;
 
 @Mod.EventBusSubscriber(modid = Maniacrev.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -24,8 +25,17 @@ public class LoginItemHandler {
             return;
         }
 
+        markRosterChanged(player);
+        Inventory inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack.is(ModItems.PRE_GAME_READY_ITEM_ACTIVE.get())) {
+                inventory.setItem(slot, new ItemStack(ModItems.PRE_GAME_READY_ITEM.get()));
+            } else if (stack.is(ModItems.READY_ITEM_ACTIVE.get())) {
+                inventory.setItem(slot, new ItemStack(ModItems.READY_ITEM.get()));
+            }
+        }
         givePreGameReadyItem(player);
-        PreGameReadyManager.syncStateToAll(player.getServer());
         syncSettingsToPlayer(player);
         org.example.maniacrevolution.command.HpBoostCommand.applyHpBoost(player);
 
@@ -37,9 +47,14 @@ public class LoginItemHandler {
     @SubscribeEvent
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            player.getServer().execute(() ->
-                    PreGameReadyManager.syncStateToAll(player.getServer()));
+            markRosterChanged(player);
         }
+    }
+
+    // Logout fires before removal from PlayerList. Both managers recalculate on the next server tick.
+    private static void markRosterChanged(ServerPlayer player) {
+        ReadinessManager.rosterChanged(player.getUUID());
+        PreGameReadyManager.rosterChanged(player.getUUID());
     }
 
     private static void givePreGameReadyItem(ServerPlayer player) {

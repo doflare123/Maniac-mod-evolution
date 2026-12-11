@@ -24,6 +24,7 @@ public class ReadinessManager {
     // The same HUD is used for pre-lobby readiness and class/perk selection.
     // Keep ownership through the countdown so pre-lobby sync cannot overwrite it.
     private static boolean readinessCheckActive = false;
+    private static boolean rosterChanged;
     private static String voteInitiatorName = "";
 
     /**
@@ -95,6 +96,13 @@ public class ReadinessManager {
      */
     public static void tick(MinecraftServer minecraftServer) {
         if (minecraftServer != server) return;
+        if (rosterChanged) {
+            rosterChanged = false;
+            if (readinessCheckActive) {
+                if (server.getPlayerList().getPlayerCount() == 0) resetReadiness(null);
+                else checkAllPlayersReady(server);
+            }
+        }
         if (countdownTask != null) countdownTask.tick();
         if (minecraftServer == null || !waitingForMap) return;
 
@@ -208,6 +216,7 @@ public class ReadinessManager {
      * Очистить все данные (вызывать при остановке сервера)
      */
     public static void clear() {
+        rosterChanged = false;
         readyPlayers.clear();
         cancelCountdown();
         waitingForMap = false;
@@ -218,6 +227,11 @@ public class ReadinessManager {
 
     public static boolean isReadinessCheckActive() {
         return readinessCheckActive;
+    }
+
+    public static void rosterChanged(UUID playerId) {
+        readyPlayers.remove(playerId);
+        rosterChanged = true;
     }
 
     /** Reuse the existing animated readiness panel without changing its packet format. */

@@ -22,6 +22,7 @@ public class PreGameReadyManager {
     private static PreGameCountdownTask countdownTask = null;
     private static MinecraftServer server = null;
     private static boolean voteActive = false;
+    private static boolean rosterChanged;
     private static String voteInitiatorName = "";
 
     public static void setServer(MinecraftServer s) {
@@ -29,10 +30,25 @@ public class PreGameReadyManager {
     }
 
     public static void tick(MinecraftServer srv) {
-        if (srv == server && countdownTask != null) countdownTask.tick();
+        if (srv != server) return;
+        if (rosterChanged) {
+            rosterChanged = false;
+            if (voteActive || countdownTask != null) {
+                if (srv.getPlayerList().getPlayerCount() == 0) resetAll(srv);
+                else checkAllReady(srv);
+            }
+            syncStateToAll(srv);
+        }
+        if (countdownTask != null) countdownTask.tick();
+    }
+
+    public static void rosterChanged(UUID playerId) {
+        readyPlayers.remove(playerId);
+        rosterChanged = true;
     }
 
     public static void clear() {
+        rosterChanged = false;
         resetAll(null);
         server = null;
     }
@@ -121,6 +137,7 @@ public class PreGameReadyManager {
             syncStateToAll(srv);
             startCountdown(srv);
         } else {
+            voteActive = true;
             cancelCountdown();
         }
     }

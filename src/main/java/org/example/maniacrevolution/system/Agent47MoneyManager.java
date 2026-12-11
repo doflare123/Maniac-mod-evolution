@@ -80,18 +80,14 @@ public class Agent47MoneyManager {
         if (!(player instanceof ServerPlayer serverPlayer)) return;
 
         CompoundTag persistentData = serverPlayer.getPersistentData();
-        if (persistentData.contains(MONEY_NBT_KEY)) {
-            int money = persistentData.getInt(MONEY_NBT_KEY);
-            playerMoney.put(player.getUUID(), money);
-        }
+        playerMoney.put(player.getUUID(), persistentData.getInt(MONEY_NBT_KEY));
     }
 
     /**
      * Очищает деньги при выходе игрока (сохраняются в NBT)
      */
     public static void onPlayerLogout(UUID playerId) {
-        // Не удаляем из мапы, т.к. данные сохранены в NBT
-        // playerMoney.remove(playerId);
+        playerMoney.remove(playerId);
     }
 
     /**

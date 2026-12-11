@@ -12,17 +12,16 @@ import java.util.Map;
 final class StatsOutbox {
     private static final Gson GSON = new Gson();
 
-    static synchronized Path persist(Path outbox, Map<String, Object> packet) throws IOException {
+    static byte[] encode(Map<String, Object> packet) {
+        return GSON.toJson(packet).getBytes(StandardCharsets.UTF_8);
+    }
+
+    static synchronized Path persist(Path outbox, String matchId, byte[] json) throws IOException {
         Files.createDirectories(outbox);
-        Path file = outbox.resolve(packet.get("matchId") + ".json");
+        Path file = outbox.resolve(matchId + ".json");
         if (Files.exists(file)) return file;
-        try (var files = Files.list(outbox)) {
-            if (files.filter(p -> p.toString().endsWith(".json")).limit(200).count() >= 200)
-                throw new IOException("Outbox full");
-        }
-        byte[] json = GSON.toJson(packet).getBytes(StandardCharsets.UTF_8);
-        if (json.length > 512 * 1024) throw new IOException("Packet too large");
-        Path temp = outbox.resolve(packet.get("matchId") + ".tmp");
+        if (!hasCapacity(outbox)) throw new IOException("Outbox full");
+        Path temp = outbox.resolve(matchId + ".tmp");
         Files.write(temp, json);
         Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
         return file;
@@ -31,6 +30,13 @@ final class StatsOutbox {
     static void reject(Path file) throws IOException {
         Files.move(file, file.resolveSibling(file.getFileName() + ".rejected"), StandardCopyOption.REPLACE_EXISTING);
         pruneRejected(file.getParent());
+    }
+
+    static boolean hasCapacity(Path directory) throws IOException {
+        if (Files.notExists(directory)) return true;
+        try (var files = Files.list(directory)) {
+            return files.filter(p -> p.toString().endsWith(".json")).limit(200).count() < 200;
+        }
     }
 
     static void pruneRejected(Path directory) throws IOException {

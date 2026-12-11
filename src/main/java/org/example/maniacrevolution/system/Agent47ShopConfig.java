@@ -6,6 +6,11 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
+import net.minecraftforge.items.IItemHandlerModifiable;
+import net.minecraftforge.items.ItemHandlerHelper;
+import net.minecraftforge.items.wrapper.CombinedInvWrapper;
+import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
+import net.minecraftforge.items.wrapper.PlayerOffhandInvWrapper;
 import org.example.maniacrevolution.util.SelectiveGlowingEffect;
 import org.example.maniacrevolution.effect.ModEffects;
 
@@ -295,7 +300,16 @@ public class Agent47ShopConfig {
                 try {
                     ItemStack stack = parseItemStack(item.data, item.amount);
                     if (stack != null) {
-                        buyer.getInventory().add(stack);
+                        IItemHandlerModifiable inventory = new PlayerMainInvWrapper(buyer.getInventory());
+                        if (ItemStack.isSameItemSameTags(stack, buyer.getOffhandItem())) {
+                            inventory = new CombinedInvWrapper(inventory, new PlayerOffhandInvWrapper(buyer.getInventory()));
+                        }
+                        if (!ItemHandlerHelper.insertItemStacked(inventory, stack, true).isEmpty()) {
+                            buyer.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                    "§cОсвободите место в инвентаре для всей покупки!"), false);
+                            return false;
+                        }
+                        ItemHandlerHelper.insertItemStacked(inventory, stack, false);
                         buyer.displayClientMessage(
                                 net.minecraft.network.chat.Component.literal("§aКуплено: " + item.name),
                                 false

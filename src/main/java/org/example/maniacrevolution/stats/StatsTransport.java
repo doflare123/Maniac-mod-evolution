@@ -13,20 +13,16 @@ import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.HexFormat;
-import java.util.Map;
-import java.util.Set;
 import java.io.IOException;
 import static org.example.maniacrevolution.stats.StatsOutbox.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** One network/disk worker, bounded persistent outbox, no network work on server ticks. */
+/** Commit reports locally at match boundaries. HTTPS and retries run on the worker. */
 final class StatsTransport {
     static final int QUEUED = -3;
     private static Path outbox;
     private static final AtomicInteger PENDING = new AtomicInteger();
-    // Each task ends at the local rename. Shutdown can finish these independently of HTTPS.
-    private static final Set<FutureTask<Path>> pendingWrites = ConcurrentHashMap.newKeySet();
     private static ScheduledThreadPoolExecutor worker;
     private static HttpClient client;
     private static long nextRetry;
@@ -60,48 +56,35 @@ final class StatsTransport {
 
     static synchronized void stop() {
         if (worker != null) worker.shutdown();
-        boolean interrupted = false;
-        for (FutureTask<Path> write : pendingWrites) {
-            write.run();
-            while (true) {
-                try { write.get(); break; }
-                catch (ExecutionException e) {
-                    Maniacrev.LOGGER.error("[Stats] Cannot save pending match", e.getCause());
-                    break;
-                }
-                catch (InterruptedException e) { interrupted = true; }
-            }
-        }
         worker = null;
-        if (interrupted) Thread.currentThread().interrupt();
     }
 
-    static synchronized void saveFinal(Map<String, Object> packet) {
-        try { persist(outbox, packet); }
-        catch (Exception e) { Maniacrev.LOGGER.error("[Stats] Cannot save final match {}", packet.get("matchId"), e); }
+    static synchronized boolean saveFinal(String matchId, byte[] json) {
+        try {
+            persist(outbox, matchId, json);
+            return true;
+        } catch (Exception e) {
+            com.mojang.logging.LogUtils.getLogger().warn("[Stats] Cannot move match {} into the delivery queue: {}", matchId, e.toString());
+            return false;
+        }
     }
 
 
-    static synchronized CompletableFuture<Integer> send(Map<String, Object> packet) {
-        if (worker == null || worker.isShutdown()) return CompletableFuture.completedFuture(StatsManager.RESULT_ERROR);
+    static synchronized CompletableFuture<Integer> uploadSaved(String matchId) {
+        if (worker == null || worker.isShutdown()) return CompletableFuture.completedFuture(QUEUED);
         if (PENDING.incrementAndGet() > 8) {
-            PENDING.decrementAndGet(); return CompletableFuture.completedFuture(StatsManager.RESULT_ERROR);
+            PENDING.decrementAndGet(); return CompletableFuture.completedFuture(QUEUED);
         }
         CompletableFuture<Integer> result = new CompletableFuture<>();
         var executor = worker;
-        Path directory = outbox;
-        var write = new FutureTask<Path>(() -> persist(directory, packet));
-        pendingWrites.add(write);
+        Path file = outbox.resolve(matchId + ".json");
         executor.execute(() -> {
             try {
-                write.run();
-                Path file = write.get();
-                pendingWrites.remove(write);
-                result.complete(executor.isShutdown() ? QUEUED : upload(file));
+                result.complete(executor.isShutdown() || Files.notExists(file) ? QUEUED : upload(file));
             } catch (Exception e) {
-                Maniacrev.LOGGER.warn("[Stats] Failed to persist match ({})", e.getClass().getSimpleName());
+                Maniacrev.LOGGER.warn("[Stats] Failed to upload saved match {}", matchId, e);
                 result.complete(StatsManager.RESULT_ERROR);
-            } finally { pendingWrites.remove(write); PENDING.decrementAndGet(); }
+            } finally { PENDING.decrementAndGet(); }
         });
         return result;
     }
@@ -109,6 +92,11 @@ final class StatsTransport {
     private static int upload(Path file) {
         if (System.currentTimeMillis() < nextRetry) return QUEUED;
         try {
+            if (Files.size(file) > 512 * 1024) {
+                reject(file);
+                Maniacrev.LOGGER.warn("[Stats] Report exceeds the upload limit: {}", file.getFileName());
+                return StatsManager.RESULT_ERROR;
+            }
             HttpRequest request = HttpRequest.newBuilder(StatsConfig.endpoint()).timeout(Duration.ofSeconds(12))
                     .header("Content-Type", "application/json").header("Authorization", "Bearer " + StatsConfig.token())
                     .POST(HttpRequest.BodyPublishers.ofFile(file)).build();

@@ -43,6 +43,7 @@ public final class StatsManager {
             Stats.DAMAGE_DEALT, Stats.DAMAGE_TAKEN, Stats.DAMAGE_ABSORBED, Stats.DAMAGE_BLOCKED_BY_SHIELD,
             Stats.DEATHS, Stats.PLAYER_KILLS, Stats.MOB_KILLS);
     private static Match active;
+    private static PendingMatch pending;
     private static String sessionId;
     private static MinecraftServer currentServer;
     private static String lastSkipReason = "";
@@ -53,14 +54,18 @@ public final class StatsManager {
                 ? net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("maniacrev-stats.properties")
                 : null);
         StatsTransport.start();
+        pending = StatsConfig.isValid() ? server.overworld().getDataStorage().computeIfAbsent(
+                PendingMatch::load, PendingMatch::new, "maniacrev_pending_stats") : null;
+        lastSkipReason = "";
     }
     public static void onServerStopping() {
         if (active != null && !active.submitted) {
             active.quality.add("server_stopping");
             freeze(currentServer, "server_stopping");
-            StatsTransport.saveFinal(packet(active, -1));
+            storeReport(active, -1);
         }
-        StatsTransport.stop(); active = null; currentServer = null;
+        if (pending != null) pending.flush();
+        StatsTransport.stop(); active = null; currentServer = null; pending = null;
     }
     public static void onPlayerLoggedIn(ServerPlayer player) {
         if (active != null && active.endedAt == null && isTrackedTeam(player)
@@ -83,7 +88,18 @@ public final class StatsManager {
     }
     public static void onGameStarted(MinecraftServer server) {
         if (!StatsConfig.isValid()) return;
-        if (active != null && !active.submitted) submitUnfinished("replaced_by_new_match");
+        if (active != null && !active.submitted) {
+            active.quality.add("replaced_by_new_match");
+            freeze(server, "replaced_by_new_match");
+            storeReport(active, -1);
+        }
+        if (!pending.flush()) {
+            active = null;
+            lastSkipReason = "предыдущий отчёт ожидает записи в очередь статистики";
+            Maniacrev.LOGGER.warn("[Stats] Skipping collection for this match until the previous report is queued");
+            return;
+        }
+        lastSkipReason = "";
         Match m = new Match(); active = m;
         m.settings = settings(server); m.map = map(server); m.catalog = catalog();
         m.startedAt = Instant.now().toString(); m.startNanos = System.nanoTime(); m.startTick = server.getTickCount();
@@ -111,14 +127,14 @@ public final class StatsManager {
 
     public static CompletableFuture<Integer> sendStats(MinecraftServer server, int winner) {
         if (active == null) {
-            lastSkipReason = "нет начатого матча; сначала /maniacrev start";
+            if (lastSkipReason.isEmpty()) lastSkipReason = "нет начатого матча; сначала /maniacrev start";
             return CompletableFuture.completedFuture(RESULT_SKIPPED);
         }
         if (active.submitted) return active.submission;
         freeze(server, "result_reported");
         Match match = active;
-        Map<String, Object> packet = packet(match, winner);
-        match.submission = StatsTransport.send(packet);
+        match.submission = storeReport(match, winner) ? StatsTransport.uploadSaved(match.id)
+                : CompletableFuture.completedFuture(RESULT_QUEUED);
         match.submitted = true;
         match.submission.thenAccept(result -> {
             if (result == RESULT_ERROR && currentServer != null) currentServer.execute(() -> match.submitted = false);
@@ -126,11 +142,11 @@ public final class StatsManager {
         return match.submission;
     }
 
-    private static void submitUnfinished(String reason) {
-        if (currentServer == null) return;
-        active.quality.add(reason);
-        freeze(currentServer, reason);
-        active.submission = StatsTransport.send(packet(active, -1)); active.submitted = true;
+    private static boolean storeReport(Match match, int winner) {
+        byte[] report = StatsOutbox.encode(packet(match, winner));
+        if (StatsTransport.saveFinal(match.id, report)) return true;
+        pending.retain(UUID.fromString(match.id), report);
+        return false;
     }
 
     private static void addParticipant(Match match, ServerPlayer player, boolean late) {
@@ -191,6 +207,9 @@ public final class StatsManager {
 
     @SubscribeEvent
     public static void tick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && pending != null && event.getServer().getTickCount() % 600 == 0) {
+            pending.flush();
+        }
         if (event.phase != TickEvent.Phase.END || active == null || active.endedAt != null
                 || event.getServer().getTickCount() % 20 != 0) return;
         MinecraftServer server = event.getServer(); Match m = active;
