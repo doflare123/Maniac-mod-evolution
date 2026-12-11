@@ -114,6 +114,10 @@ public final class PlayerLocomotionAnimations {
                 airTicks = 0;
                 select(Motion.VANILLA, 1.0f);
             } else {
+                // Start the impact even if the first stride also starts on this tick.
+                if (player.onGround() && airTicks >= 3 && highestY - position.y > 0.15) {
+                    select(Motion.LAND, 1.0f);
+                }
                 select(motionFor(movement, position.y), paceFor(movement.horizontalDistance()));
             }
         }
@@ -134,16 +138,15 @@ public final class PlayerLocomotionAnimations {
                 if (movement.y > 0.015 || airTicks <= 2 && motion == Motion.JUMP) return Motion.JUMP;
                 return airTicks > 2 ? Motion.FALL : Motion.VANILLA;
             }
-            boolean justLanded = airTicks >= 3 && highestY - y > 0.15;
             airTicks = 0;
-            if (justLanded || motion == Motion.LAND && getAnimation() != null && getAnimation().isActive()) {
+            if (movement.horizontalDistanceSqr() > 0.0004) {
+                if (player.isCrouching()) return Motion.SNEAK_WALK;
+                return player.isSprinting() ? Motion.RUN : Motion.WALK;
+            }
+            if (motion == Motion.LAND && getAnimation() != null && getAnimation().isActive()) {
                 return Motion.LAND;
             }
-
-            boolean moving = movement.horizontalDistanceSqr() > 0.0004;
-            if (player.isCrouching()) return moving ? Motion.SNEAK_WALK : Motion.SNEAK_IDLE;
-            if (!moving) return Motion.VANILLA;
-            return player.isSprinting() ? Motion.RUN : Motion.WALK;
+            return player.isCrouching() ? Motion.SNEAK_IDLE : Motion.VANILLA;
         }
 
         private float paceFor(double horizontalSpeed) {
@@ -158,10 +161,29 @@ public final class PlayerLocomotionAnimations {
                 default -> 1.0f;
             };
             if (next == motion && nextClip == clip) return;
+            boolean leavingLanding = motion == Motion.LAND && clip != null
+                    && (next == Motion.WALK || next == Motion.RUN || next == Motion.SNEAK_WALK);
+            if (leavingLanding) {
+                // The static pose may be on its last tick. Keep it alive for the entire fade.
+                setAnimation(new KeyframeAnimationPlayer(clip));
+            }
             motion = next;
             clip = nextClip;
-            replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(3, Ease.INOUTSINE),
-                    clip == null ? null : new KeyframeAnimationPlayer(clip));
+            AbstractFadeModifier fade = leavingLanding ? landingRecovery()
+                    : AbstractFadeModifier.standardFadeIn(next == Motion.LAND ? 2 : 3, Ease.INOUTSINE);
+            replaceAnimationWithFade(fade, clip == null ? null : new KeyframeAnimationPlayer(clip));
+        }
+
+        private static AbstractFadeModifier landingRecovery() {
+            // Let the feet take the first step while the upper body is still absorbing the impact.
+            int recoveryTicks = 5;
+            int stepTicks = 2;
+            return AbstractFadeModifier.functionalFadeIn(recoveryTicks, (part, type, progress) -> {
+                if (part.equals("leftLeg") || part.equals("rightLeg")) {
+                    progress = Math.min(1.0f, progress * recoveryTicks / stepTicks);
+                }
+                return Ease.INOUTSINE.invoke(progress);
+            });
         }
 
         @Override
