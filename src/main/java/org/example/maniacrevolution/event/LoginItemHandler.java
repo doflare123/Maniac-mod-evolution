@@ -10,6 +10,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.ModItems;
+import org.example.maniacrevolution.map.MapVotingManager;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.SyncSettingsPacket;
 import org.example.maniacrevolution.pregame.PreGameReadyManager;
@@ -36,6 +37,7 @@ public class LoginItemHandler {
             }
         }
         givePreGameReadyItem(player);
+        MapVotingManager.getInstance().openVoting(player);
         syncSettingsToPlayer(player);
         org.example.maniacrevolution.command.HpBoostCommand.applyHpBoost(player);
 
@@ -47,6 +49,7 @@ public class LoginItemHandler {
     @SubscribeEvent
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            MapVotingManager.getInstance().onPlayerLeave(player);
             markRosterChanged(player);
         }
     }

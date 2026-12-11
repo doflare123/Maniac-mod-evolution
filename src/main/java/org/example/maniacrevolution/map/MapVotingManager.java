@@ -22,7 +22,7 @@ public class MapVotingManager {
     private boolean votingActive = false;
     private int timeRemaining = 0;
     private final Map<UUID, String> votes = new HashMap<>();
-    private boolean timerLocked = false;
+    private boolean votesChanged;
     private int tickCounter = 0;
     private String cachedWinnerMapId = null;
     private int resultDelayTicks = 0;
@@ -40,7 +40,7 @@ public class MapVotingManager {
         votingActive = false;
         timeRemaining = 0;
         votes.clear();
-        timerLocked = false;
+        votesChanged = false;
         tickCounter = 0;
         cachedWinnerMapId = null;
         resultDelayTicks = 0;
@@ -51,18 +51,29 @@ public class MapVotingManager {
         this.votingActive = true;
         this.timeRemaining = duration;
         this.votes.clear();
-        this.timerLocked = false;
+        this.votesChanged = false;
         this.tickCounter = 0;
         this.cachedWinnerMapId = null;
         this.resultDelayTicks = 0;
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            ItemStack votingTicket = new ItemStack(ModItems.VOTING_TICKET.get());
-            player.getInventory().add(votingTicket);
-            ModNetworking.send(new MapVotingPacket(true, duration, new HashMap<>(), null), player);
+            openVoting(player);
         }
 
         Maniacrev.LOGGER.info("Map voting started for {} seconds", duration);
+    }
+
+    public void openVoting(ServerPlayer player) {
+        if (!votingActive) return;
+        ItemStack ticket = new ItemStack(ModItems.VOTING_TICKET.get());
+        if (!player.getInventory().contains(ticket)) player.getInventory().add(ticket);
+        ModNetworking.send(new MapVotingPacket(true, timeRemaining, getVoteCount(), getPlayerVote(player.getUUID())), player);
+    }
+
+    public void onPlayerLeave(ServerPlayer player) {
+        if (!votingActive) return;
+        removeVote(player.getUUID());
+        removeVotingTicket(player);
     }
 
     public void tick() {
@@ -77,19 +88,16 @@ public class MapVotingManager {
             return;
         }
 
-        tickCounter++;
-
-        // Уменьшаем таймер раз в 20 тиков (1 секунда)
-        if (tickCounter >= 20) {
+        boolean secondElapsed = ++tickCounter >= 20;
+        if (secondElapsed) {
             tickCounter = 0;
             timeRemaining--;
 
-            if (!timerLocked && votes.size() == server.getPlayerList().getPlayerCount()) {
-                if (timeRemaining > 5) {
-                    timeRemaining = 5;
-                    timerLocked = true;
-                    Maniacrev.LOGGER.info("All players voted, timer set to 5 seconds");
-                }
+            List<ServerPlayer> online = server.getPlayerList().getPlayers();
+            if (timeRemaining > 5 && !online.isEmpty()
+                    && online.stream().allMatch(player -> votes.containsKey(player.getUUID()))) {
+                timeRemaining = 5;
+                Maniacrev.LOGGER.info("All players voted, timer set to 5 seconds");
             }
 
             if (timeRemaining <= 0) {
@@ -98,7 +106,8 @@ public class MapVotingManager {
             }
         }
 
-        // Отправляем обновление голосов всем игрокам каждый тик
+        if (!secondElapsed && !votesChanged) return;
+        votesChanged = false;
         Map<String, Integer> voteCount = getVoteCount();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             String playerVote = votes.get(player.getUUID());
@@ -107,14 +116,16 @@ public class MapVotingManager {
     }
 
     public void vote(UUID playerId, String mapId) {
-        if (!votingActive) return;
-        votes.put(playerId, mapId);
+        if (!votingActive || server.getPlayerList().getPlayer(playerId) == null
+                || MapRegistry.getMapById(mapId) == null) return;
+        if (mapId.equals(votes.put(playerId, mapId))) return;
+        votesChanged = true;
         Maniacrev.LOGGER.info("Player {} voted for map {}", playerId, mapId);
     }
 
     public void removeVote(UUID playerId) {
         if (!votingActive) return;
-        votes.remove(playerId);
+        if (votes.remove(playerId) != null) votesChanged = true;
     }
 
     public String getPlayerVote(UUID playerId) {
@@ -127,10 +138,9 @@ public class MapVotingManager {
         Map<String, Integer> voteCount = getVoteCount();
         cachedWinnerMapId = determineWinner(voteCount);
 
-        removeVotingTickets();
-
         // Отправляем результат всем игрокам (они будут показывать анимацию)
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            removeVotingTicket(player);
             ModNetworking.send(new MapVotingResultPacket(cachedWinnerMapId, voteCount), player);
         }
 
@@ -170,14 +180,12 @@ public class MapVotingManager {
         cachedWinnerMapId = null;
     }
 
-    private void removeVotingTickets() {
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            player.getInventory().clearOrCountMatchingItems(
-                    stack -> stack.getItem() == ModItems.VOTING_TICKET.get(),
-                    Integer.MAX_VALUE,
-                    player.inventoryMenu.getCraftSlots()
-            );
-        }
+    private void removeVotingTicket(ServerPlayer player) {
+        player.getInventory().clearOrCountMatchingItems(
+                stack -> stack.is(ModItems.VOTING_TICKET.get()),
+                Integer.MAX_VALUE,
+                player.inventoryMenu.getCraftSlots()
+        );
     }
 
     private void setMapScoreboard(int mapNumericId) {
