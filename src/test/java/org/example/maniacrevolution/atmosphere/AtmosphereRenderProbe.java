@@ -17,6 +17,7 @@ import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.atmosphere.client.AtmosphereClient;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.glfw.GLFW;
 
 /** Real OpenGL shader smoke test; uses no player worlds or saves. */
@@ -662,9 +663,26 @@ public final class AtmosphereRenderProbe {
                 if (Math.abs(brightness(grouped[i]) - brightness(individual[i])) > 24)
                     throw new AssertionError("Grouped row changed brightness excessively: " + i);
             }
+
+            // The plane is at z = -6. The row center is behind it, but one tap is in front.
+            pipeline.setVectors("LightPositionRadius", new Vector4f[]{new Vector4f(0, 0, -6.25F, 8)});
+            pipeline.setVectors("LightExtent", new Vector4f[]{new Vector4f(0, 0, 1.5F, 4)});
+            if (brightness(lightingPlane(manager, pipeline, 6)) <= brightness(unlit[0]) + 10)
+                throw new AssertionError("Culled a lamp row straddling the surface plane: " + name);
+
+            // Only the near end reaches the center pixel and its fog ray. Isolate both contributions.
+            pipeline.setVectors("LightPositionRadius", new Vector4f[]{new Vector4f(2.1F, 0, -5, 2)});
+            pipeline.setVectors("LightExtent", new Vector4f[]{new Vector4f(1.5F, 0, 0, 4)});
+            if (brightness(lightingPlane(manager, pipeline, 6)) <= brightness(unlit[0]) + 5)
+                throw new AssertionError("Culled the edge of a lamp row on a surface: " + name);
+            pipeline.setFloat("SurfaceLight", 0);
+            pipeline.setFloat("FogDensity", .055F);
+            int litFog = lightingPlane(manager, pipeline, 6);
             source(pipeline, false);
+            if (brightness(litFog) <= brightness(lightingPlane(manager, pipeline, 6)) + 3)
+                throw new AssertionError("Culled the edge of a lamp row in fog: " + name);
         }
-        Maniacrev.LOGGER.info("Lamp rows render PASSED: four blocks in one slot retain center/end illumination in both shaders");
+        Maniacrev.LOGGER.info("Lamp rows render PASSED: center, ends, surface plane and grazing fog rays");
     }
 
     private static int[] rowPixels(foundry.veil.api.client.render.post.PostProcessingManager manager,

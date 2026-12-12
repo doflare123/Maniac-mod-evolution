@@ -20,6 +20,9 @@ vec3 sourceColor(int index) {
 int sourceMembers(int index) { return max(1, int(LightExtent[index].w) & 7); }
 int sourceTaps(int index) { return sourceMembers(index) > 1 ? 2 : 1; }
 
+// Both quadrature points lie within the row's half-length. Pad grazing tests for roundoff.
+float sourceExtent(int index) { return length(LightExtent[index].xyz) + 0.001; }
+
 vec3 sourcePoint(int index, int tap) {
     // Two points match the energy and spatial variance of the discrete row (exact for two blocks).
     float members = float(max(2, sourceMembers(index)));
@@ -87,6 +90,11 @@ vec3 pointLightFog(vec3 direction, float distance) {
     vec3 result = vec3(0.0);
     for (int index = 0; index < 64; ++index) {
         if (index >= LightCount) break;
+        // Reject the whole row if its influence misses the visible segment of the ray.
+        vec3 center = LightPositionRadius[index].xyz;
+        float reach = LightPositionRadius[index].w + sourceExtent(index);
+        vec3 toSegment = center - direction * clamp(dot(center, direction), 1.5, end);
+        if (dot(toSegment, toSegment) > reach * reach) continue;
         int taps = sourceTaps(index);
         for (int tap = 0; tap < 2; ++tap) {
             if (tap >= taps) break;
@@ -125,12 +133,19 @@ vec3 surfaceLighting(vec3 surface, vec3 viewPosition, float depth) {
     normalVS *= inversesqrt(max(dot(normalVS, normalVS), 1e-20));
     if (dot(normalVS, -viewPosition) < 0.0) normalVS = -normalVS;
     vec3 normal = viewToWorldSpaceDirection(normalVS);
-    if ((SurfaceLight < 0.5 && HandLightCount == 0) || depth >= 0.999999) return surface;
+    // Keep derivatives above this branch. At SightRange the surface has zero transmission.
+    if ((SurfaceLight < 0.5 && HandLightCount == 0) || depth >= 0.999999
+            || length(viewPosition) >= SightRange) return surface;
     vec3 relative = viewToWorldSpaceDirection(viewPosition);
     vec3 incident = vec3(0.0);
     for (int index = 0; index < 64; ++index) {
         if (index >= LightCount) break;
         if (index >= HandLightCount && SurfaceLight < 0.5) continue;
+        // A row can straddle the surface plane even when its center is behind it.
+        vec3 toCenter = LightPositionRadius[index].xyz - relative;
+        float extent = sourceExtent(index);
+        float reach = LightPositionRadius[index].w + extent;
+        if (dot(toCenter, toCenter) > reach * reach || dot(normal, toCenter) < -extent) continue;
         int taps = sourceTaps(index);
         for (int tap = 0; tap < 2; ++tap) {
             if (tap >= taps) break;
