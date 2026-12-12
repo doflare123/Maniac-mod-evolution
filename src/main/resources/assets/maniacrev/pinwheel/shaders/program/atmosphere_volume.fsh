@@ -7,6 +7,7 @@ layout(location = 1) out float rayDistance;
 
 #include maniacrev:atmosphere_noise
 #include maniacrev:atmosphere_base
+#define MR_LAMP_OCCLUSION
 #include maniacrev:atmosphere_lighting
 #include maniacrev:atmosphere_volume
 

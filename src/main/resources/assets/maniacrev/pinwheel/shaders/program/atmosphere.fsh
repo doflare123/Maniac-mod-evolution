@@ -9,6 +9,7 @@ out vec4 fragColor;
 
 #include maniacrev:atmosphere_noise
 #include maniacrev:atmosphere_base
+#define MR_LAMP_OCCLUSION
 #include maniacrev:atmosphere_lighting
 #include maniacrev:atmosphere_volume
 #include maniacrev:atmosphere_stress

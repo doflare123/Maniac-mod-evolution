@@ -472,6 +472,7 @@ public final class AtmosphereRenderProbe {
         source(volume, 8);
         if (brightness(lightingPlane(manager, volume, 6)) < brightness(surface))
             throw new AssertionError("Eight-source uniform upload loses lights");
+        lampOcclusionChecks(manager, volume);
         source(volume, true);
         scene(); manager.runPipeline(volume);
         try (var image = Screenshot.takeScreenshot(Minecraft.getInstance().getMainRenderTarget())) {
@@ -483,6 +484,41 @@ public final class AtmosphereRenderProbe {
             image.writeToFile(Minecraft.getInstance().gameDirectory.toPath().resolve("atmosphere-lighting-sanity.png"));
         }
         Maniacrev.LOGGER.info("Atmosphere lighting PASSED: warm fog, heavy surfaces, sanity cooling/dimming, comfort, wall occlusion, solid emitters, eight sources");
+    }
+
+    /** A wall at z = -2 occludes only the farther tap of the final light slot. */
+    private static void lampOcclusionChecks(foundry.veil.api.client.render.post.PostProcessingManager manager,
+                                            foundry.veil.api.client.render.post.PostPipeline pipeline) {
+        if (!pipeline.hasUniform("LampOcclusionSampler")) throw new AssertionError("Missing lamp occlusion mask");
+        var positions = new Vector4f[64];
+        var colors = new Vector4f[64];
+        var extents = new Vector4f[64];
+        for (int i = 0; i < 64; i++) {
+            positions[i] = new Vector4f(0, 0, 10, 1);
+            colors[i] = new Vector4f();
+            extents[i] = new Vector4f();
+        }
+        positions[63].set(0, 0, -3.2F, 8);
+        colors[63].set(1, .63F, .28F, 4);
+        extents[63].set(0, 0, .5F, 2);
+        pipeline.setInt("LightCount", 64);
+        pipeline.setVectors("LightPositionRadius", positions);
+        pipeline.setVectors("LightColorPower", colors);
+        pipeline.setVectors("LightExtent", extents);
+        pipeline.setFloat("SurfaceLight", 0);
+        pipeline.setFloat("ContactShadows", 0);
+        int clear = lightingPlane(manager, pipeline, 2);
+        pipeline.setFloat("ContactShadows", 1);
+        int shadow = lightingPlane(manager, pipeline, 2);
+        if (brightness(clear) <= brightness(shadow) + 3) throw new AssertionError("Last lamp slot lost its fog shadow");
+
+        // Reverse the taps and change the depth twice. Neither tap may inherit the previous frame.
+        extents[63].z = -.5F;
+        pipeline.setVectors("LightExtent", extents);
+        lightingPlane(manager, pipeline, 6);
+        if (lightingPlane(manager, pipeline, 2) != shadow) throw new AssertionError("Stale or swapped lamp occlusion");
+        pipeline.setFloat("SurfaceLight", 1);
+        Maniacrev.LOGGER.info("Lamp occlusion PASSED: last slot, both taps, shadow toggle and depth changes");
     }
 
     private static int lightingPlane(foundry.veil.api.client.render.post.PostProcessingManager manager,

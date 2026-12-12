@@ -7,6 +7,9 @@ uniform vec4 LightColorPower[64];
 uniform vec4 LightExtent[64];
 uniform float SurfaceLight;
 uniform float ContactShadows;
+#ifdef MR_LAMP_OCCLUSION
+uniform sampler2D LampOcclusionSampler;
+#endif
 
 vec3 sourceColor(int index) {
     vec3 emitted = LightColorPower[index].rgb;
@@ -108,9 +111,15 @@ vec3 pointLightFog(vec3 direction, float distance) {
             float start = max(1.5, alongRay - halfChord);
             float finish = min(end, alongRay + halfChord);
             if (finish <= start) continue;
-            // Keep the cheap unobstructed-lamp path; only hidden centers need local fog probes.
+#ifdef MR_LAMP_OCCLUSION
+            // Both the volume pass and its thin-geometry fallback use the same frame's mask.
+            bool checkShadows = ContactShadows > 0.5
+                    && texelFetch(LampOcclusionSampler, ivec2(index, tap), 0).r > 0.5;
+#else
+            // The standalone LIGHT pipelines have no mask and normally disable contact shadows.
             bool checkShadows = index >= HandLightCount && ContactShadows > 0.5
                     && screenOcclusion(point, 0.9, 1.4, index) > 0.001;
+#endif
             float stepLength = (finish - start) / float(samples);
             float energy = 0.0;
             for (int sampleIndex = 0; sampleIndex < 8; ++sampleIndex) {
