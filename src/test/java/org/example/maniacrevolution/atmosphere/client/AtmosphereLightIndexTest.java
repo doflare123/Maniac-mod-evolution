@@ -15,7 +15,19 @@ public final class AtmosphereLightIndexTest {
         net.minecraft.server.Bootstrap.bootStrap();
         cacheChecks();
         groupingChecks();
+        movementChecks();
         System.out.println("Atmosphere light index checks passed");
+    }
+
+    private static void movementChecks() {
+        // A full shader of previously visible lamps precedes a newly entered room.
+        List<Integer> lamps = new ArrayList<>();
+        for (int i = 0; i < 96; i++) lamps.add(i);
+        AtmosphereLightIndex.prioritizeNearest(lamps, Comparator.comparingInt(x -> Math.abs(x - 95)), 32);
+        for (int i = 0; i < 32; i++) check(lamps.get(i) == 95 - i, "Nearby lamps must bypass stale slots");
+        for (int i = 32; i < 96; i++) check(lamps.get(i) == i - 32, "Keep remaining sector order");
+        AtmosphereLightIndex.prioritizeNearest(lamps, Comparator.naturalOrder(), 32);
+        check(lamps.get(0) == 0 && new HashSet<>(lamps).size() == 96, "Reversing direction preserves all lamps");
     }
 
     private static void cacheChecks() {

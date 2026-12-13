@@ -66,6 +66,18 @@ final class AtmosphereLightIndex {
     int size() { return sections.size(); }
     long scans() { return scans; }
 
+    /** Give nearby lights first choice of slots, preserving sector order for the remaining candidates. */
+    static <T> void prioritizeNearest(List<T> candidates, Comparator<T> priority, int limit) {
+        if (candidates.size() <= limit) {
+            candidates.sort(priority);
+            return;
+        }
+        List<T> nearest = candidates.stream().sorted(priority).limit(limit).toList();
+        Set<T> promoted = new HashSet<>(nearest);
+        candidates.removeIf(promoted::contains);
+        candidates.addAll(0, nearest);
+    }
+
     /** World-aligned four-block cells keep rows stable when the camera or scan boundary moves. */
     static List<Group> group(List<Emitter> emitters) {
         Map<BlockPos, Emitter> remaining = new HashMap<>();

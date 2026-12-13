@@ -72,7 +72,6 @@ public final class AtmosphereLights {
     // Full influence radius, row half-length and a movement/prefetch margin beyond the fog.
     private static final int SCAN_RADIUS = (int) Math.ceil(AtmosphereRules.FOG_END + 9.25 + 1.5 + 6);
     private static final AtmosphereLightIndex index = new AtmosphereLightIndex();
-    private static final Set<Long> pendingScans = new LinkedHashSet<>();
     private static final Map<BlockPos, Source> sources = new LinkedHashMap<>();
     private static final Set<Source> pendingVisibility = new LinkedHashSet<>();
     private static final Set<BlockPos> previousSelection = new HashSet<>();
@@ -94,7 +93,7 @@ public final class AtmosphereLights {
 
     /** Stop rendering without throwing away the world index on blindness, menus or quality changes. */
     static void suspend() {
-        pendingScans.clear(); pendingVisibility.clear();
+        pendingVisibility.clear();
         sources.clear(); selected.clear(); previousSelection.clear();
         handStrength = new LightTransition(); uploadedCount = uploadedHandCount = 0;
     }
@@ -157,7 +156,7 @@ public final class AtmosphereLights {
         int minY = Math.max(level.getMinBuildHeight(), center.getY() - SCAN_RADIUS) >> 4;
         int maxY = Math.min(level.getMaxBuildHeight() - 1, center.getY() + SCAN_RADIUS) >> 4;
         List<AtmosphereLightIndex.Group> result = new ArrayList<>();
-        Map<Long, SectionScan> scans = new HashMap<>();
+        List<SectionScan> scans = new ArrayList<>();
         for (int cx = (center.getX() - SCAN_RADIUS) >> 4; cx <= (center.getX() + SCAN_RADIUS) >> 4; cx++) {
             for (int cz = (center.getZ() - SCAN_RADIUS) >> 4; cz <= (center.getZ() + SCAN_RADIUS) >> 4; cz++) {
                 if (!level.hasChunk(cx, cz)) continue;
@@ -170,22 +169,18 @@ public final class AtmosphereLights {
                         result.addAll(cached.groups);
                     } else if (hasPotentialEmitters(section)) {
                         double distance = center.distToCenterSqr((cx << 4) + 8, (sy << 4) + 8, (cz << 4) + 8);
-                        scans.put(key, new SectionScan(key, section, cached == null ? List.of() : cached.groups, distance));
+                        scans.add(new SectionScan(key, section, cached == null ? List.of() : cached.groups, distance));
                     } else {
                         index.refresh(key, section, List.of());
                     }
                 }
             }
         }
-        // Finish queued work before new arrivals, with nearby sections first for each new batch.
-        pendingScans.retainAll(scans.keySet());
-        scans.values().stream().filter(scan -> !pendingScans.contains(scan.key()))
-                .sorted(Comparator.comparingDouble(SectionScan::distanceSquared).thenComparingLong(SectionScan::key))
-                .forEachOrdered(scan -> pendingScans.add(scan.key()));
+        // The player can cross several sections while the initial scan is still in progress.
+        scans.sort(Comparator.comparingDouble(SectionScan::distanceSquared).thenComparingLong(SectionScan::key));
         int remaining = MAX_SECTION_SCANS_PER_TICK;
-        for (var queue = pendingScans.iterator(); queue.hasNext();) {
-            long key = queue.next();
-            var scan = scans.get(key);
+        for (var scan : scans) {
+            long key = scan.key();
             if (remaining == 0) {
                 result.addAll(scan.previousGroups());
                 continue;
@@ -193,7 +188,6 @@ public final class AtmosphereLights {
             int x = SectionPos.x(key) << 4, y = SectionPos.y(key) << 4, z = SectionPos.z(key) << 4;
             result.addAll(index.refresh(key, scan.section(), scanSection(scan.section(), x, y, z)));
             remaining--;
-            queue.remove();
         }
         return result;
     }
@@ -231,10 +225,15 @@ public final class AtmosphereLights {
     }
 
     /** Conservative visibility of lit space, rather than requiring the lamp itself to face the camera. */
-    private static boolean influenceVisible(Source source, Vec3 eye, VisibilityBudget budget) {
+    private static boolean directlyVisible(Source source, Vec3 eye, VisibilityBudget budget) {
         for (var member : source.group.members()) {
             if (reachesEmitter(budget.clip(eye, member.position()), member.block())) return true;
         }
+        return false;
+    }
+
+    private static boolean influenceVisible(Source source, Vec3 eye, VisibilityBudget budget) {
+        if (directlyVisible(source, eye, budget)) return true;
         if (!source.hasCurrentProbes()) {
             source.probes = influenceProbes(source.group, budget);
             source.probeRevision = visibilityRevision;
@@ -272,8 +271,9 @@ public final class AtmosphereLights {
             int direction = Math.min(7, (int) ((Math.atan2(delta.z, delta.x) + Math.PI) * 8 / (Math.PI * 2)));
             buckets.get(band(delta.lengthSqr()) * 8 + direction).add(source);
         }
-        for (var bucket : buckets) bucket.sort(Comparator.comparingDouble(source ->
-                source.group.position().distanceToSqr(camera) * (previousSelection.contains(source.group.key()) ? .8 : 1)));
+        Comparator<Source> priority = Comparator.comparingDouble(source ->
+                source.group.position().distanceToSqr(camera) * (previousSelection.contains(source.group.key()) ? .8 : 1));
+        for (var bucket : buckets) bucket.sort(priority);
         List<Source> candidates = new ArrayList<>();
         for (int round = 0;; round++) {
             boolean available = false;
@@ -283,6 +283,7 @@ public final class AtmosphereLights {
             }
             if (!available) break;
         }
+        AtmosphereLightIndex.prioritizeNearest(candidates, priority, MAX_SOURCES / 2);
         refreshVisibility(candidates, camera);
         selected.clear();
         for (Source source : candidates) {
@@ -301,14 +302,23 @@ public final class AtmosphereLights {
             if (source.needsVisibilityCheck(eye)) needsCheck.add(source);
             if (source.visible && ++visible == MAX_SOURCES) break;
         }
-        // Camera motion makes a checked source eligible again, at the back of the queue.
         pendingVisibility.retainAll(needsCheck);
         pendingVisibility.addAll(needsCheck);
         var budget = new VisibilityBudget();
-        // Keep displayed lights responsive to occlusion while leaving half the budget for waiting candidates.
-        for (Source source : selected) {
+        // A wall can cost 52 rays to probe. Discover clear sight lines before paying that cost.
+        // A direct miss says nothing about light spilling around a corner, so keep it queued.
+        for (Source source : needsCheck) {
+            if (source.visible) continue;
+            if (budget.remaining - source.group.members().size() < MAX_VISIBILITY_RAYS_PER_TICK * 2 / 3) break;
+            if (directlyVisible(source, eye, budget)) {
+                recordVisibility(source, eye, true);
+                pendingVisibility.remove(source);
+            }
+        }
+        // Recheck nearby occlusion first, reserving enough for even the oldest four-block row.
+        for (Source source : needsCheck) {
             if (!pendingVisibility.contains(source)) continue;
-            if (!budget.canCheck(source, MAX_VISIBILITY_RAYS_PER_TICK / 2)) break;
+            if (!budget.canCheck(source, MAX_VISIBILITY_RAYS_PER_TICK / 3)) break;
             checkVisibility(source, eye, budget);
             pendingVisibility.remove(source);
         }
@@ -321,7 +331,11 @@ public final class AtmosphereLights {
     }
 
     private static void checkVisibility(Source source, Vec3 eye, VisibilityBudget budget) {
-        source.visible = influenceVisible(source, eye, budget);
+        recordVisibility(source, eye, influenceVisible(source, eye, budget));
+    }
+
+    private static void recordVisibility(Source source, Vec3 eye, boolean visible) {
+        source.visible = visible;
         source.checkedEye = eye;
         source.checkedRevision = visibilityRevision;
     }
