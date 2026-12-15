@@ -7,6 +7,7 @@ public final class HelsingMechanicsTest {
     private static void check(boolean ok, String reason) { if (!ok) throw new AssertionError(reason); }
     public static void main(String[] args) {
         checkConfigLifecycle();
+        checkStudyPacket();
         checkCharge();
         checkSilverDamage();
         ManaData mana = new ManaData(100, 0);
@@ -41,6 +42,21 @@ public final class HelsingMechanicsTest {
         check(study.held == 1 && study.intel == null && study.target.equals(b), "Changing prey cannot reuse another target's information");
         System.out.println("Helsing: config lifecycle, persistent crossbow charge, rune costs, cooldown freeze and prey study checks passed.");
     }
+    private static void checkStudyPacket() {
+        var icon = new net.minecraft.resources.ResourceLocation("maniacrev", "textures/gui/abilities/helsing_blood.png");
+        var packet = new HelsingStatePacket(-1, 23, 137, 120, 35.5f, 100, true,
+                java.util.List.of(new HelsingStatePacket.Readiness(icon, 8)),
+                java.util.Map.of(4, 25), java.util.Map.of(7, 3));
+        var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        try {
+            packet.encode(buffer);
+            check(packet.equals(HelsingStatePacket.decode(buffer)) && !buffer.isReadable(),
+                    "Study timing, icons, cooldowns and protection must survive packet encoding");
+        } finally {
+            buffer.release();
+        }
+    }
+
     private static void checkSilverDamage() {
         var undead = java.util.List.of(
                 new org.example.maniacrevolution.character.maniac.DeathClass(),

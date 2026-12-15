@@ -71,6 +71,9 @@ public class DownedData {
     public void setBodyYaw(float bodyYaw) { this.bodyYaw = bodyYaw; }
 
     public int getDownedTicksElapsed() { return downedTicksElapsed; }
+    void tickDeathTimer() {
+        if (reviverUUID == null) incrementDownedTicks();
+    }
     public void setDownedTicksElapsed(int t) { this.downedTicksElapsed = t; }
     public void incrementDownedTicks() { downedTicksElapsed++; }
 

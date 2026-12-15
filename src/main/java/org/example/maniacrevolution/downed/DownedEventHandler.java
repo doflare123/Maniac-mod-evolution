@@ -52,7 +52,8 @@ public class DownedEventHandler {
      * ArmorStand фиксирует позицию и даёт нормальный хитбокс на уровне тела.
      */
     private static final Map<UUID, UUID> DOWNED_STANDS = new HashMap<>();
-
+    private static DownedHudTargets hudTargets = new DownedHudTargets();
+    private static boolean hudDirty;
 
 
     // ══════════════════════════════════════════════════════════════════════
@@ -102,12 +103,7 @@ public class DownedEventHandler {
                     || !helper.getUUID().equals(data.getReviverUUID())) continue;
 
             data.cancelRevive();
-            int remaining = data.getDownedTimeoutTicks() - data.getDownedTicksElapsed();
-            String name = target.getName().getString();
-            ModNetworking.sendToPlayer(new DownedHudPacket(
-                    DownedHudPacket.ROLE_SELF, name, remaining, 0f, false), target);
-            ModNetworking.sendToPlayer(new DownedHudPacket(
-                    DownedHudPacket.ROLE_ALLY, name, remaining, 0f, false), helper);
+            hudDirty = true;
             interrupted = true;
         }
         if (interrupted) {
@@ -199,6 +195,7 @@ public class DownedEventHandler {
         }
 
         data.setState(DownedState.DOWNED);
+        hudDirty = true;
         data.setBodyYaw(player.getYRot());
         HackManager.get().onPlayerDowned(player);
         org.example.maniacrevolution.stats.StatsManager.knockdown(player, responsibleManiac);
@@ -250,7 +247,8 @@ public class DownedEventHandler {
 
     private static void tickDowned(ServerPlayer player, DownedData data) {
         // ── Обновляем эффекты каждые 10 тиков ────────────────────────────
-        if (data.getDownedTicksElapsed() % 10 == 0) {
+        if (DownedHudTargets.periodic(player.serverLevel().getServer().getTickCount())) {
+            spawnDownedParticles(player);
             applyDownedEffects(player);
         }
 
@@ -258,12 +256,6 @@ public class DownedEventHandler {
         // Y оставляем только если падает вниз (гравитация) — чтобы не левитировал
         double vy = player.getDeltaMovement().y;
         player.setDeltaMovement(0, Math.min(vy, 0), 0);
-
-        // ── Визуальные индикаторы для окружающих игроков ─────────────────
-        // Каждые 10 тиков показываем частицы у ног и текст над головой
-        if (data.getDownedTicksElapsed() % 10 == 0) {
-            sendHudPackets(player, data);
-        }
 
         // ── Тиковый прогресс подъёма ─────────────────────────────────────
         if (data.getReviverUUID() != null) {
@@ -274,6 +266,7 @@ public class DownedEventHandler {
                 // Хелпер отпустил ПКМ — сбрасываем прогресс
                 UUID reviverUUID = data.getReviverUUID();
                 data.cancelRevive();
+                hudDirty = true;
                 ServerPlayer reviver = (ServerPlayer) player.getServer().getPlayerList().getPlayer(reviverUUID);
                 if (reviver != null) {
                     reviver.displayClientMessage(Component.literal("§cПодъём прерван!"), true);
@@ -282,16 +275,9 @@ public class DownedEventHandler {
                 // Хелпер удерживает ПКМ — накапливаем прогресс каждый тик
                 ServerPlayer reviver = (ServerPlayer) player.getServer().getPlayerList().getPlayer(data.getReviverUUID());
                 if (reviver != null && reviver.isAlive() && !DownedCapability.isDowned(reviver)
-                        && reviver.distanceTo(player) <= 3.0) {
+                        && reviver.level() == player.level() && areSameTeam(reviver, player)
+                        && reviver.distanceToSqr(player) <= 9.0) {
                     data.incrementReviveProgress();
-
-                    // Отправляем HUD пакет хелперу каждый тик чтобы прогресс был плавным
-                    int remaining = data.getDownedTimeoutTicks() - data.getDownedTicksElapsed();
-                    ModNetworking.sendToPlayer(
-                            new DownedHudPacket(DownedHudPacket.ROLE_ALLY,
-                                    player.getName().getString(),
-                                    remaining, data.getReviveProgress(), true),
-                            reviver);
 
                     if (data.getReviveProgressTicks() >= data.getRequiredReviveTicks()) {
                         revivePlayer(player, data, reviver);
@@ -300,16 +286,13 @@ public class DownedEventHandler {
                 } else {
                     // Отошёл или больше не может поднимать — сбрасываем
                     data.cancelRevive();
+                    hudDirty = true;
                 }
             }
         }
 
         // ── Таймер — стоит на паузе пока кто-то поднимает ──────────────
-        boolean beingRevived = data.getReviverUUID() != null;
-        if (!beingRevived) {
-            data.incrementDownedTicks();
-        }
-        int remaining = data.getDownedTimeoutTicks() - data.getDownedTicksElapsed();
+        data.tickDeathTimer();
 
         if (data.getDownedTicksElapsed() >= data.getDownedTimeoutTicks()) {
             killDowned(player, data);
@@ -377,6 +360,7 @@ public class DownedEventHandler {
         // Регистрируем хелпера — прогресс будет накапливаться в tickDowned каждый тик
         if (targetData.getReviverUUID() == null) {
             targetData.setReviverUUID(helper.getUUID());
+            hudDirty = true;
             targetData.setReviveProgressTicks(0);
             targetData.setRequiredReviveTicks(getReviveTicks(helper));
         }
@@ -410,6 +394,7 @@ public class DownedEventHandler {
 
     @SubscribeEvent
     public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer) hudDirty = true;
         if (event.getEntity() instanceof ServerPlayer player && DownedCapability.isDowned(player)) {
             enterDownedPose(player);
         }
@@ -494,7 +479,7 @@ public class DownedEventHandler {
         }
         player.setForcedPose(null);
         player.setPose(Pose.STANDING);
-        ModNetworking.sendToPlayer(DownedHudPacket.clear(), player);
+        clearHudForNearby(player);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -584,56 +569,73 @@ public class DownedEventHandler {
 
     // ── Визуальные индикаторы ────────────────────────────────────────────────
 
-    private static void sendHudPackets(ServerPlayer downed, DownedData data) {
-        if (downed.getServer() == null) return;
-
-        int remaining = data.getDownedTimeoutTicks() - data.getDownedTicksElapsed();
-        boolean beingRevived = data.getReviverUUID() != null;
-        float reviveProgress = beingRevived ? data.getReviveProgress() : 0f;
-        String downedName = downed.getName().getString();
-
+    private static void spawnDownedParticles(ServerPlayer downed) {
         // Частицы у ног — видны всем рядом
         net.minecraft.server.level.ServerLevel level =
                 (net.minecraft.server.level.ServerLevel) downed.level();
         double x = downed.getX(), y = downed.getY(), z = downed.getZ();
         level.sendParticles(ParticleTypes.HEART, x, y + 0.5, z, 1, 0.3, 0.1, 0.3, 0);
         level.sendParticles(ParticleTypes.DAMAGE_INDICATOR, x, y + 0.15, z, 2, 0.2, 0.05, 0.2, 0);
-
-        // Пакет самому лежачему
-        ModNetworking.sendToPlayer(
-                new DownedHudPacket(DownedHudPacket.ROLE_SELF, downedName,
-                        remaining, reviveProgress, beingRevived),
-                downed);
-
-        // Пакеты игрокам рядом (радиус 8 блоков)
-        for (ServerPlayer nearby : downed.getServer().getPlayerList().getPlayers()) {
-            if (nearby == downed || DownedCapability.isDowned(nearby)) continue;
-            if (nearby.distanceTo(downed) > 8.0) {
-                // Если был в зоне — отправляем clear
-                ModNetworking.sendToPlayer(DownedHudPacket.clear(), nearby);
-                continue;
-            }
-            // Только союзникам показываем HUD
-            if (!areSameTeam(nearby, downed)) continue;
-
-            // Показываем прогресс если этот союзник поднимает
-            float allyProgress = (beingRevived && nearby.getUUID().equals(data.getReviverUUID()))
-                    ? reviveProgress : 0f;
-
-            ModNetworking.sendToPlayer(
-                    new DownedHudPacket(DownedHudPacket.ROLE_ALLY, downedName, remaining, allyProgress, beingRevived),
-                    nearby);
-        }
     }
 
-    /** Отправляет clear-пакет всем рядом когда лежачий поднялся/умер */
+    /** Reconcile all viewers after player ticks, including self-revives and deaths. */
     public static void clearHudForNearby(ServerPlayer downed) {
-        if (downed.getServer() == null) return;
-        ModNetworking.sendToPlayer(DownedHudPacket.clear(), downed);
-        for (ServerPlayer nearby : downed.getServer().getPlayerList().getPlayers()) {
-            if (nearby == downed || DownedCapability.isDowned(nearby)) continue;
-            ModNetworking.sendToPlayer(DownedHudPacket.clear(), nearby);
+        if (downed.getServer() != null) hudDirty = true;
+    }
+
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer) hudDirty = true;
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(net.minecraftforge.event.server.ServerStoppedEvent event) {
+        hudTargets = new DownedHudTargets();
+        hudDirty = false;
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        var server = event.getServer();
+        var players = server.getPlayerList();
+        boolean refresh = hudDirty || DownedHudTargets.periodic(server.getTickCount());
+        if (refresh) {
+            hudDirty = false;
+            DownedHudTargets next = new DownedHudTargets();
+            for (ServerPlayer target : players.getPlayers()) {
+                DownedData data = DownedCapability.get(target);
+                if (data == null || data.getState() != DownedState.DOWNED || !target.isAlive()) continue;
+                next.self(target.getUUID());
+                for (ServerPlayer viewer : target.serverLevel().getEntitiesOfClass(ServerPlayer.class,
+                        target.getBoundingBox().inflate(8))) {
+                    if (viewer == target || !viewer.isAlive() || DownedCapability.isDowned(viewer)
+                            || !areSameTeam(viewer, target)) continue;
+                    next.ally(viewer.getUUID(), target.getUUID(), viewer.getUUID().equals(data.getReviverUUID()),
+                            viewer.distanceToSqr(target));
+                }
+            }
+            next.removedFrom(hudTargets, id -> {
+                ServerPlayer viewer = players.getPlayer(id);
+                if (viewer != null) ModNetworking.sendToPlayer(DownedHudPacket.clear(), viewer);
+            });
+            hudTargets = next;
         }
+
+        // Only the active helper needs per-tick progress between regular updates.
+        hudTargets.forEach(!refresh, (id, selected) -> {
+            ServerPlayer viewer = players.getPlayer(id);
+            ServerPlayer target = players.getPlayer(selected.id());
+            if (viewer == null || target == null || viewer.level() != target.level()) return;
+            DownedData data = DownedCapability.get(target);
+            if (data == null || data.getState() != DownedState.DOWNED) return;
+            boolean self = viewer == target;
+            ModNetworking.sendToPlayer(new DownedHudPacket(
+                    self ? DownedHudPacket.ROLE_SELF : DownedHudPacket.ROLE_ALLY,
+                    target.getName().getString(), data.getDownedTimeoutTicks() - data.getDownedTicksElapsed(),
+                    self || selected.assisting() ? data.getReviveProgress() : 0f,
+                    data.getReviverUUID() != null), viewer);
+        });
     }
 
     // ── Эффекты ───────────────────────────────────────────────────────────
@@ -729,7 +731,6 @@ public class DownedEventHandler {
             }
 
             resetForMatch(player);
-            clearHudForNearby(player);
             player.setGameMode(GameType.SPECTATOR);
         }
 

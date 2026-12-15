@@ -425,12 +425,21 @@ tasks.named('check') {
     dependsOn tasks.named('verifyNightmareSync')
     dependsOn tasks.named('verifyGameSettings')
     dependsOn tasks.named('verifyPlayerDataSync')
+    dependsOn tasks.named('verifyDownedHud')
     dependsOn tasks.named('verifyNecromancerResurrection')
     dependsOn tasks.named('verifyHelsing')
     dependsOn tasks.named('verifyRadialSelection')
     dependsOn tasks.named('verifyForester')
     dependsOn tasks.named('verifyWardenPrototype'), tasks.named('verifyWardenArmor'), tasks.named('verifyWardenMovement')
     dependsOn tasks.named('verifyScp173'), tasks.named('verifyScp173Model')
+}
+
+tasks.register('verifyDownedHud', JavaExec) {
+    group = 'verification'
+    description = 'Checks paused death timers, downed HUD selection and targeted clears.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.example.maniacrevolution.downed.DownedHudTest'
 }
 
 tasks.register('verifyStamina', JavaExec) {
