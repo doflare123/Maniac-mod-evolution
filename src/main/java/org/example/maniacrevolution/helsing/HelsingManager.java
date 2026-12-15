@@ -170,16 +170,16 @@ public final class HelsingManager {
         stacks.add(prey.getOffhandItem());
         for (ItemStack stack : stacks) {
             if (stack.getItem() instanceof IItemWithAbility ability && seen.add(stack.getItem())) {
-                rows.add(new HelsingStatePacket.Readiness(Component.literal(ability.getAbilityName()), HelsingCooldowns.remainingSeconds(prey, stack, ability)));
+                rows.add(new HelsingStatePacket.Readiness(ability.getAbilityIcon(), HelsingCooldowns.remainingSeconds(prey, stack, ability)));
             }
         }
         for (var perk : PlayerDataManager.get(prey).getSelectedPerks()) {
-            rows.add(new HelsingStatePacket.Readiness(perk.getPerk().getName(), perk.getCooldownRemainingSeconds()));
+            rows.add(new HelsingStatePacket.Readiness(perk.getPerk().getIcon(), perk.getCooldownRemainingSeconds()));
         }
         var dracula = DraculaIntegration.get(prey);
         float resource = dracula != null ? dracula.blood(prey) : prey.getCapability(ManaProvider.MANA).map(m -> m.getMana()).orElse(0F);
         float maximum = dracula != null ? dracula.maxBlood(prey) : prey.getCapability(ManaProvider.MANA).map(m -> m.getMaxMana()).orElse(0F);
-        return new HelsingStatePacket(-1, prey.getId(), prey.getDisplayName(), 1, resource, maximum, dracula != null, rows, Map.of(), Map.of());
+        return new HelsingStatePacket(-1, prey.getId(), 0, 0, resource, maximum, dracula != null, rows, Map.of(), Map.of());
     }
     private static void sendSnapshots(net.minecraft.server.MinecraftServer server) {
         long now = server.getTickCount();
@@ -200,17 +200,16 @@ public final class HelsingManager {
                 ServerPlayer ally = aimed(viewer, HelsingConfig.ALLY_RANGE.get(), true);
                 if (ally != null) allyId = ally.getId();
                 study = STUDIES.get(viewer.getUUID());
+                // Keep acquired intel in memory, but only share it while aiming.
+                if (study != null && study.held == 0) study = null;
             }
             HelsingStatePacket info = study == null ? null : study.intel;
-            int preyId = -1; Component preyName = Component.empty(); float progress = 0;
-            if (study != null && study.target != null) {
-                ServerPlayer prey = server.getPlayerList().getPlayer(study.target);
-                if (prey != null) { preyId = prey.getId(); preyName = prey.getDisplayName(); progress = Math.min(1F, (float) study.held / HelsingConfig.STUDY.get()); }
-            }
+            ServerPlayer prey = study == null || study.target == null ? null : server.getPlayerList().getPlayer(study.target);
+            int preyId = prey == null ? -1 : prey.getId();
             boolean active = allyId >= 0 || preyId >= 0 || !shields.isEmpty() || !gestures.isEmpty();
             if (!active && !ACTIVE_VIEWERS.remove(viewer.getUUID())) continue;
             if (active) ACTIVE_VIEWERS.add(viewer.getUUID());
-            ModNetworking.sendToPlayer(new HelsingStatePacket(allyId, preyId, preyName, info != null ? 1 : progress,
+            ModNetworking.sendToPlayer(new HelsingStatePacket(allyId, preyId, study == null ? 0 : study.held, HelsingConfig.STUDY.get(),
                     info == null ? -1 : info.resource(), info == null ? 0 : info.maximum(), info != null && info.blood(),
                     info == null ? List.of() : info.abilities(), shields, gestures), viewer);
         }

@@ -7,7 +7,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -93,33 +92,36 @@ public final class HelsingClient {
             });
         }
     }
-    @SubscribeEvent public static void hud(RenderGuiEvent.Post event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui || !HelsingManager.isSurvivor(mc.player)
-                || !ClientPlayerData.isSurvivorClass(HelsingConfig.CLASS_ID)) return;
-        var gui = event.getGuiGraphics(); int cx = mc.getWindow().getGuiScaledWidth() / 2, cy = mc.getWindow().getGuiScaledHeight() / 2;
-        if (!fresh()) return;
-        if (snapshot.prey() < 0) return;
-        int x = cx + 18, y = cy - 12, width = Math.min(208, mc.getWindow().getGuiScaledWidth() - x - 4);
-        if (width < 80) return;
-        int rows = snapshot.resource() < 0 ? 0 : Math.min(snapshot.abilities().size(), Math.max(0, (mc.getWindow().getGuiScaledHeight() - y - 45) / 12));
-        gui.fill(x - 4, y - 4, x + width, y + 27 + rows * 12, 0xC010131B);
-        gui.drawString(mc.font, mc.font.plainSubstrByWidth(snapshot.preyName().getString(), width - 8), x, y, 0xFFF4DDAD);
-        if (snapshot.resource() < 0) {
-            gui.fill(x, y + 15, x + width - 8, y + 18, 0xFF333844);
-            gui.fill(x, y + 15, x + (int) ((width - 8) * snapshot.progress()), y + 18, 0xFFCE3853);
-            return;
-        }
-        String resource = Component.translatable(snapshot.blood() ? "hud.maniacrev.helsing.blood" : "hud.maniacrev.helsing.mana",
-                Math.round(snapshot.resource()), Math.round(snapshot.maximum())).getString();
-        gui.drawString(mc.font, resource, x, y + 13, snapshot.blood() ? 0xFFED7185 : 0xFF89D4ED);
-        for (int i = 0; i < rows; i++) {
-            var row = snapshot.abilities().get(i);
-            String ready = row.seconds() <= 0 ? Component.translatable("hud.maniacrev.helsing.ready").getString() : row.seconds() + "s";
-            gui.drawString(mc.font, mc.font.plainSubstrByWidth(row.name().getString(), width - mc.font.width(ready) - 18), x, y + 27 + i * 12, 0xFFCBCED5);
-            gui.drawString(mc.font, ready, x + width - 8 - mc.font.width(ready), y + 27 + i * 12, row.seconds() <= 0 ? 0xFF90DEAA : 0xFFCC9CA5);
-        }
+    private static Player visiblePrey(Minecraft mc, float partial) {
+        if (!fresh() || snapshot.prey() < 0 || mc.options.hideGui || mc.player == null
+                || !HelsingManager.isSurvivor(mc.player) || !ClientPlayerData.isSurvivorClass(HelsingConfig.CLASS_ID)
+                || !(world.getEntity(snapshot.prey()) instanceof Player prey) || !HelsingManager.isManiac(prey)
+                || prey.isInvisible()) return null;
+
+        // Test the rendered silhouette every frame, independently of server memory and packet cadence.
+        Vec3 eye = mc.player.getEyePosition(partial);
+        var camera = mc.gameRenderer.getMainCamera();
+        Vec3 look = mc.options.getCameraType().isFirstPerson()
+                ? new Vec3(camera.getLookVector()) : mc.player.getLookAngle();
+        var box = prey.getBoundingBox().move(prey.getPosition(partial).subtract(prey.position()));
+        Vec3 to = box.getCenter().subtract(eye);
+        if (look.dot(to.normalize()) <= 0.985
+                && box.inflate(0.15).clip(eye, eye.add(look.scale(to.length() + 1))).isEmpty()) return null;
+        return mc.player.hasLineOfSight(prey) ? prey : null;
     }
+
+    @SubscribeEvent public static void hud(RenderGuiEvent.Post event) {
+        if (!fresh() || snapshot.resource() >= 0 || visiblePrey(Minecraft.getInstance(), event.getPartialTick()) == null) return;
+        float elapsed = Math.min(5, world.getGameTime() - received + event.getPartialTick());
+        HelsingStudyRenderer.progress(event.getGuiGraphics(), (snapshot.held() + elapsed) / snapshot.studyTicks());
+    }
+
+    @SubscribeEvent public static void renderStudy(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || !fresh() || snapshot.resource() < 0) return;
+        Player prey = visiblePrey(Minecraft.getInstance(), event.getPartialTick());
+        if (prey != null) HelsingStudyRenderer.render(event, prey, snapshot);
+    }
+
     @SubscribeEvent public static void highlight(RenderLevelStageEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || !fresh() || mc.player == null
