@@ -41,11 +41,11 @@ public final class EngineerManager {
     private record Key(ResourceLocation dimension, BlockPos pos) {}
     private record Device(Key key, UUID owner, boolean barricade, long expires, EngineerDeviceBlockEntity entity) {}
     private static final class Account {
-        int scrap = EngineerRules.START_SCRAP, earned, selected = -1;
+        int scrap, earned, selected = -1;
         double fraction;
         float armor;
         long buildReady;
-        final Set<Item> given = new HashSet<>();
+        Account(boolean engineer) { scrap = engineer ? EngineerRules.START_SCRAP : 40; }
     }
     private static final class Work {
         final int type, selection, slot;
@@ -99,7 +99,7 @@ public final class EngineerManager {
         }
         return false;
     }
-    private static Account account(ServerPlayer p) { return ACCOUNTS.computeIfAbsent(p.getUUID(), k -> new Account()); }
+    private static Account account(ServerPlayer p) { return ACCOUNTS.computeIfAbsent(p.getUUID(), k -> new Account(classActive(p))); }
     private static boolean hasTablet(ServerPlayer p) { return p.getInventory().contains(new ItemStack(ModItems.ENGINEER_TABLET.get())); }
     private static boolean holding(ServerPlayer p, Item item) { return p.getMainHandItem().is(item) || p.getOffhandItem().is(item); }
     private static long now(ServerPlayer p) { return p.server.overworld().getGameTime(); }
@@ -295,13 +295,6 @@ public final class EngineerManager {
         }
         cancel(p);
     }
-    private static void loadout(ServerPlayer p, Account a) {
-        for (Item item : List.of(ModItems.ENGINEER_TABLET.get(), ModItems.ENGINEER_REMOTE.get())) {
-            if (a.given.contains(item)) continue;
-            if (p.getInventory().contains(new ItemStack(item))) a.given.add(item);
-            else if (p.getInventory().getFreeSlot() >= 0) { p.getInventory().add(new ItemStack(item)); a.given.add(item); p.inventoryMenu.broadcastChanges(); }
-        }
-    }
     public static void observeProgress(int computer, float points) { LEDGER.observe(computer, points); }
     public static void onProgress(int computer, float before, float after, Map<ServerPlayer, Float> contributions) {
         float fresh = LEDGER.freshFraction(computer, before, after);
@@ -373,7 +366,6 @@ public final class EngineerManager {
         });
         for (ServerPlayer p : players) {
             if (active(p)) account(p);
-            if (classActive(p)) loadout(p, account(p));
             Work w = WORK.get(p.getUUID());
             if (w != null) {
                 boolean invalid = !usable(p) || !w.dimension.equals(p.level().dimension().location())

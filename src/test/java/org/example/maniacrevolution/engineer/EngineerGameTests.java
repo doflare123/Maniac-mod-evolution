@@ -74,7 +74,7 @@ public final class EngineerGameTests {
     @GameTest(template="scp173_empty", batch="engineer_install", timeoutTicks=90)
     public static void installationChargesOnCompletionAndKeepsSmallTurns(GameTestHelper h) {
         var s = new Scenario(h); s.begin(0);
-        h.assertTrue(EngineerManager.busy(s.owner) && state(s.owner).scrap()==40, "Adventure placement begins without spending scrap early");
+        h.assertTrue(EngineerManager.busy(s.owner) && state(s.owner).scrap()==30, "Adventure placement begins without spending scrap early");
         s.owner.setYRot(s.owner.getYRot()+3); s.owner.setPos(s.owner.position().add(.08,0,0)); s.update();
         h.assertTrue(EngineerManager.busy(s.owner), "Small accidental movement and camera turn preserve work");
         h.onEachTick(s::update);
@@ -82,7 +82,7 @@ public final class EngineerGameTests {
             try (s) {
                 h.assertTrue(h.getLevel().getBlockState(s.pos).is(ModBlocks.ENGINEER_BARRICADE.get()), "Barricade installed after full duration");
                 h.assertTrue(h.getLevel().getBlockState(s.pos.above()).is(ModBlocks.ENGINEER_BARRICADE.get()), "Upper half is real collision");
-                h.assertTrue(state(s.owner).scrap()==20 && state(s.owner).barricades()==1, "Exactly one purchase recorded");
+                h.assertTrue(state(s.owner).scrap()==10 && state(s.owner).barricades()==1, "Exactly one purchase recorded");
                 var be=(EngineerDeviceBlockEntity) h.getLevel().getBlockEntity(s.pos);
                 h.assertTrue(be.expires-h.getLevel().getGameTime()>=2395, "Lifetime begins after installation and is 120 seconds");
             }
@@ -93,7 +93,7 @@ public final class EngineerGameTests {
     public static void cancellationAndNoSpacingAndCreative(GameTestHelper h) {
         try (var s = new Scenario(h)) {
             s.begin(0); s.owner.setXRot(s.owner.getXRot()+20); s.update();
-            h.assertTrue(!EngineerManager.busy(s.owner) && state(s.owner).scrap()==40, "Large turn cancels without charge");
+            h.assertTrue(!EngineerManager.busy(s.owner) && state(s.owner).scrap()==30, "Large turn cancels without charge");
             s.device(true);
             h.assertTrue(EngineerManager.validPlacement(h.getLevel(), s.pos.east(), 0, net.minecraft.core.Direction.NORTH), "Adjacent barricade is allowed without spacing rule");
             s.owner.setGameMode(GameType.CREATIVE); s.action(s.owner, EngineerActionPacket.Action.SELECT, BlockPos.ZERO, 0);
@@ -135,11 +135,11 @@ public final class EngineerGameTests {
         try(var s=new Scenario(h)) {
             float points=HackConfig.HACK_POINTS_REQUIRED*.1f;
             EngineerManager.onProgress(99101,0,points,Map.of(s.owner,points));
-            h.assertTrue(state(s.owner).scrap()==50,"Ten percent personal progress gives ten scrap");
+            h.assertTrue(state(s.owner).scrap()==40,"Ten percent personal progress gives ten scrap");
             EngineerManager.onProgress(99101,0,points,Map.of(s.owner,points));
-            h.assertTrue(state(s.owner).scrap()==50,"Repaired rollback cannot pay again");
+            h.assertTrue(state(s.owner).scrap()==40,"Repaired rollback cannot pay again");
             EngineerManager.onProgress(99102,0,points,Map.of(s.enemy,points));
-            h.assertTrue(state(s.owner).scrap()==50,"Other player does not generate engineer scrap");
+            h.assertTrue(state(s.owner).scrap()==40,"Other player does not generate engineer scrap");
             var be=s.device(true); be.expires=h.getLevel().getGameTime(); EngineerManager.deviceTick(be);
             h.assertTrue(h.getLevel().getBlockState(s.pos).isAir(),"Lifetime expiry removes barricade");
             s.device(false); EngineerManager.resetMatch(h.getLevel().getServer());
@@ -154,7 +154,7 @@ public final class EngineerGameTests {
         h.onEachTick(s::update);
         h.runAfterDelay(41, () -> {
             try(s) {
-                h.assertTrue(state(s.owner).armor()==3 && state(s.owner).scrap()==15, "Protection is charged only after full preparation");
+                h.assertTrue(state(s.owner).armor()==3 && state(s.owner).scrap()==5, "Protection is charged only after full preparation");
                 var fall = new net.minecraftforge.event.entity.living.LivingDamageEvent(s.owner, s.owner.damageSources().fall(), 4);
                 EngineerManager.damage(fall);
                 h.assertTrue(fall.getAmount()==4 && state(s.owner).armor()==3, "Environment neither consumes nor benefits from protection");
@@ -174,13 +174,13 @@ public final class EngineerGameTests {
         s.action(s.owner, EngineerActionPacket.Action.SELECT, BlockPos.ZERO, 2);
         h.onEachTick(s::update);
         h.runAfterDelay(41, () -> {
-            h.assertTrue(state(s.owner).armor()==3 && state(s.owner).scrap()==35, "First purchase spends 25 scrap");
+            h.assertTrue(state(s.owner).armor()==3 && state(s.owner).scrap()==30, "First purchase spends 25 scrap");
             s.action(s.owner, EngineerActionPacket.Action.SELECT, BlockPos.ZERO, 2);
             h.assertTrue(EngineerManager.busy(s.owner), "Existing protection and old cooldown cannot block another purchase");
         });
         h.runAfterDelay(82, () -> {
             try(s) {
-                h.assertTrue(state(s.owner).armor()==6 && state(s.owner).scrap()==10, "Second purchase stacks and charges exactly once");
+                h.assertTrue(state(s.owner).armor()==6 && state(s.owner).scrap()==5, "Second purchase stacks and charges exactly once");
             }
             h.succeed();
         });

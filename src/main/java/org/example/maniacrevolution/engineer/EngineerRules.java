@@ -4,7 +4,7 @@ package org.example.maniacrevolution.engineer;
 public final class EngineerRules {
     private EngineerRules() {}
     public static final int CLASS_ID = 17;
-    public static final int START_SCRAP = 40, MAX_SCRAP = 60, MATCH_INCOME = 120;
+    public static final int START_SCRAP = 30, MAX_SCRAP = 60, MATCH_INCOME = 120;
     public static final int BARRICADE_COST = 20, PANEL_COST = 25, PLATE_COST = 25;
     public static final int MAX_BARRICADES = 5, MAX_PANELS = 8;
     public static final int INSTALL_TICKS = 50, BARRICADE_LIFETIME = 2400;

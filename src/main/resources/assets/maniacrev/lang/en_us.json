@@ -1244,7 +1244,7 @@
   "character.maniacrev.engineer.name": "Engineer",
   "character.maniacrev.engineer.description": "This passage is closed for now. And that noise is coming from somewhere else.",
   "character.maniacrev.engineer.feature.0.name": "Recycling",
-  "character.maniacrev.engineer.feature.0.description": "Start with 40 scrap, store up to 60. Personal new computer progress, including QTE, yields 10 scrap per 10% of a computer. Earn up to 120 per match. Repaired rollback does not pay again.",
+  "character.maniacrev.engineer.feature.0.description": "Start with 30 scrap, store up to 60. Personal new computer progress, including QTE, yields 10 scrap per 10% of a computer. Earn up to 120 per match. Repaired rollback does not pay again.",
   "character.maniacrev.engineer.feature.1.name": "Barricades",
   "character.maniacrev.engineer.feature.1.description": "20 scrap. Up to five, lasting 120 s. Build for 2.5 s; small movement and turns are allowed. Maniacs hold LMB for 2 s to destroy them, including in Adventure.",
   "character.maniacrev.engineer.feature.2.name": "Acoustic Panels",

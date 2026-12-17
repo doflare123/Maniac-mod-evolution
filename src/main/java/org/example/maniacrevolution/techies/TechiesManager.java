@@ -6,10 +6,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.*;
 import net.minecraft.sounds.SoundSource;
@@ -62,7 +60,6 @@ public final class TechiesManager {
     private static final Map<UUID,long[]> COOLDOWNS=new HashMap<>();
     private static final Map<UUID,Map<Integer,Integer>> KNOWN=new HashMap<>();
     private static final Map<UUID,TechiesStatePacket> HUD=new HashMap<>();
-    private static final Set<UUID> EQUIPPED=new HashSet<>();
     private record Visibility(ResourceLocation dimension,String team,boolean mode,Cell cell,int target,long revision,long interval) {}
     private record Aim(Vec3 eye,Vec3 look,ResourceLocation dimension,long revision,int target) {}
     private static final Map<UUID,Visibility> VISIBILITY=new HashMap<>();
@@ -320,7 +317,7 @@ public final class TechiesManager {
         return count;
     }
     public static void resetMatch(net.minecraft.server.MinecraftServer server) {
-        COOLDOWNS.clear(); EQUIPPED.clear(); OFFLINE_MANA.clear(); clear(server);
+        COOLDOWNS.clear(); OFFLINE_MANA.clear(); clear(server);
     }
     private static void send(ServerPlayer p,int op,int id,int type,BlockPos pos,long start,int selected,long r,long g,long b) {
         ModNetworking.sendToPlayer(new TechiesStatePacket(op,p.level().dimension().location(),now,id,type,pos,start,selected,r,g,b),p);
@@ -375,24 +372,6 @@ public final class TechiesManager {
         }
         for(int id:new HashSet<>(known.keySet())) if(!wanted.contains(id)) { send(p,2,id,0,BlockPos.ZERO,-1,0,0,0,0); known.remove(id); }
     }
-    private static void loadout(ServerPlayer p) {
-        if(!active(p)) { EQUIPPED.remove(p.getUUID()); return; }
-        if(EQUIPPED.contains(p.getUUID())) return;
-        boolean hasRemote=false;
-        for(int slot=0;slot<p.getInventory().getContainerSize();slot++)
-            if(p.getInventory().getItem(slot).is(ModItems.TECHIES_REMOTE.get())) { hasRemote=true; break; }
-        if(!hasRemote) {
-            if(p.getInventory().getFreeSlot()<0) return;
-            p.getInventory().add(new ItemStack(ModItems.TECHIES_REMOTE.get()));
-        }
-        ItemStack head=p.getItemBySlot(EquipmentSlot.HEAD);
-        if(!head.is(ModItems.TECHIES_HELMET.get())) {
-            if(!head.isEmpty() && p.getInventory().getFreeSlot()<0) return;
-            if(!head.isEmpty()) p.getInventory().add(head.copy());
-            p.setItemSlot(EquipmentSlot.HEAD,new ItemStack(ModItems.TECHIES_HELMET.get()));
-        }
-        EQUIPPED.add(p.getUUID()); p.inventoryMenu.broadcastChanges();
-    }
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent e) {
         if(e.phase!=TickEvent.Phase.END) return;
         var server=net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer(); if(server==null) return;
@@ -404,10 +383,9 @@ public final class TechiesManager {
         int phase=GameManager.getPhaseValue();
         if(phase<1 || phase>3) {
             if(!MINES.isEmpty() || !PREVIEW.isEmpty() || !COOLDOWNS.isEmpty() || !OFFLINE_MANA.isEmpty()) resetMatch(server);
-            EQUIPPED.clear(); return;
+            return;
         }
         for(ServerPlayer p:players) {
-            loadout(p);
             Placement s=PLACING.get(p.getUUID());
             if(!active(p) || downed(p)) { if(PREVIEW.containsKey(p.getUUID())) cancel(p); }
             else if(s!=null) {
@@ -440,7 +418,7 @@ public final class TechiesManager {
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e) {
         if(e.getEntity() instanceof ServerPlayer p) {
             if(OWNER_COUNTS.containsKey(p.getUUID())) p.getCapability(org.example.maniacrevolution.mana.ManaProvider.MANA).ifPresent(m -> OFFLINE_MANA.put(p.getUUID(),new OfflineMana(m.getMana(),m.getMaxMana(),false)));
-            cancel(p); KNOWN.remove(p.getUUID()); HUD.remove(p.getUUID()); EQUIPPED.remove(p.getUUID()); VISIBILITY.remove(p.getUUID()); AIMS.remove(p.getUUID());
+            cancel(p); KNOWN.remove(p.getUUID()); HUD.remove(p.getUUID()); VISIBILITY.remove(p.getUUID()); AIMS.remove(p.getUUID());
         }
     }
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent e) {
@@ -450,14 +428,14 @@ public final class TechiesManager {
                 p.getCapability(org.example.maniacrevolution.mana.ManaProvider.MANA).ifPresent(m -> m.setMana(snapshot.mana));
                 ManaUtil.forceSync(p);
             }
-            KNOWN.remove(p.getUUID()); HUD.remove(p.getUUID()); VISIBILITY.remove(p.getUUID()); EQUIPPED.remove(p.getUUID());
+            KNOWN.remove(p.getUUID()); HUD.remove(p.getUUID()); VISIBILITY.remove(p.getUUID());
         }
     }
     @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent e) {
         if(e.getEntity() instanceof ServerPlayer p) { cancel(p); KNOWN.remove(p.getUUID()); send(p,0,0,0,BlockPos.ZERO,-1,0,0,0,0); }
     }
     @SubscribeEvent public static void died(net.minecraftforge.event.entity.living.LivingDeathEvent e) {
-        if(e.getEntity() instanceof ServerPlayer p) { cancel(p); EQUIPPED.remove(p.getUUID()); }
+        if(e.getEntity() instanceof ServerPlayer p) { cancel(p); }
     }
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void interact(PlayerInteractEvent.EntityInteract e) {
         if(e.getEntity() instanceof ServerPlayer p && placing(p)) e.setCanceled(true);
@@ -480,5 +458,5 @@ public final class TechiesManager {
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void mineBlock(PlayerInteractEvent.LeftClickBlock e) {
         if(e.getEntity() instanceof ServerPlayer p && PREVIEW.containsKey(p.getUUID())) e.setCanceled(true);
     }
-    @SubscribeEvent public static void stopped(ServerStoppedEvent e) { clear(null); COOLDOWNS.clear(); EQUIPPED.clear(); OFFLINE_MANA.clear(); nextId=1; }
+    @SubscribeEvent public static void stopped(ServerStoppedEvent e) { clear(null); COOLDOWNS.clear(); OFFLINE_MANA.clear(); nextId=1; }
 }

@@ -1210,7 +1210,7 @@
   "character.maniacrev.engineer.name": "Инженер",
   "character.maniacrev.engineer.description": "Этот проход пока закрыт. А шум — вообще не отсюда.",
   "character.maniacrev.engineer.feature.0.name": "Утилизация",
-  "character.maniacrev.engineer.feature.0.description": "Старт: 40 скрапа, запас до 60. Личный новый прогресс компьютеров, включая QTE, даёт металл: 10 за 10% компьютера. До 120 за матч; повторная зарядка отката не оплачивается.",
+  "character.maniacrev.engineer.feature.0.description": "Старт: 30 скрапа, запас до 60. Личный новый прогресс компьютеров, включая QTE, даёт металл: 10 за 10% компьютера. До 120 за матч; повторная зарядка отката не оплачивается.",
   "character.maniacrev.engineer.feature.1.name": "Баррикады",
   "character.maniacrev.engineer.feature.1.description": "20 скрапа. До пяти, живут 120 с. Установка 2,5 с; небольшой сдвиг и поворот допустимы. Маньяк удерживает ЛКМ 2 с для разрушения, в том числе в приключении.",
   "character.maniacrev.engineer.feature.2.name": "Акустические панели",
