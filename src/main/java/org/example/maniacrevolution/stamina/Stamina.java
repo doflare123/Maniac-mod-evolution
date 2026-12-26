@@ -5,6 +5,8 @@ public final class Stamina {
     // Walking recovery restores one point per tick. Sprint drains two.
     public static final int CELL = 5 * 20;
     public static final int MAX = CELLS * CELL;
+    static final int SPRINT_DRAIN = 2;
+    static final int WARDEN_SPRINT_DRAIN = MAX / (5 * 20);
     private static final int RECOVERY_SCALE = 100;
     private static final int STATIONARY_RECOVERY_BONUS = 15;
 
@@ -20,8 +22,12 @@ public final class Stamina {
     }
 
     public void tick(boolean sprinting, boolean recovering, boolean stationary) {
+        tick(sprinting, recovering, stationary, SPRINT_DRAIN);
+    }
+
+    void tick(boolean sprinting, boolean recovering, boolean stationary, int sprintDrain) {
         if (sprinting) {
-            amount = Math.max(0, amount - 2);
+            amount = Math.max(0, amount - sprintDrain);
         } else if (recovering && amount < MAX) {
             int recovery = recoveryRemainder + RECOVERY_SCALE + (stationary ? STATIONARY_RECOVERY_BONUS : 0);
             amount = Math.min(MAX, amount + recovery / RECOVERY_SCALE);

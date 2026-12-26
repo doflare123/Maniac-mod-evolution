@@ -14,6 +14,7 @@ import java.util.List;
 public final class StaminaTest {
     public static void main(String[] args) throws Exception {
         verifyStamina();
+        verifyWardenSprint();
         verifyStationaryRecovery();
         verifyClips();
     }
@@ -37,6 +38,21 @@ public final class StaminaTest {
         check(!stamina.spend(2 * Stamina.CELL) && stamina.amount() == 99, "A rejected dash preserves stamina");
         stamina.tick(false, true, false);
         check(stamina.spendJump() && stamina.amount() == 0, "A fully recovered cell pays for a jump");
+    }
+
+    private static void verifyWardenSprint() {
+        var stamina = new Stamina(Stamina.MAX);
+        for (int i = 0; i < 99; i++) stamina.tick(true, true, false, Stamina.WARDEN_SPRINT_DRAIN);
+        check(stamina.amount() == 10, "Warden has one sprint tick left after 99 ticks");
+        stamina.tick(true, true, false, Stamina.WARDEN_SPRINT_DRAIN);
+        check(stamina.amount() == 0, "Warden sprint empties the shared reserve after five seconds");
+
+        stamina = new Stamina(Stamina.MAX);
+        check(stamina.spendJump() && stamina.spend(DashMovement.COST), "Warden pays the shared jump and dash costs");
+        for (int i = 0; i < 70; i++) stamina.tick(true, true, false, Stamina.WARDEN_SPRINT_DRAIN);
+        check(stamina.amount() == 0, "Jump and dash leave seven cells for Warden sprint");
+        stamina.tick(false, true, false, Stamina.WARDEN_SPRINT_DRAIN);
+        check(stamina.amount() == 1, "Warden uses the shared recovery rate after sprinting");
     }
 
     private static void verifyStationaryRecovery() {

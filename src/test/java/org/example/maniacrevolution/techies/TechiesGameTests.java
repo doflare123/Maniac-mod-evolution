@@ -85,8 +85,8 @@ public final class TechiesGameTests {
             s.place(); h.assertTrue(TechiesManager.placing(s.owner) && mines().size()==1 && ManaUtil.getMana(s.owner)==95,"red reservation and immediate 5 mana");
             s.place(); h.assertTrue(ManaUtil.getMana(s.owner)==95 && mines().size()==1,"duplicate packet cannot double-charge");
             var mine=mines().values().iterator().next(); s.owner.setYRot(40); s.owner.getInventory().selected=1;
-            s.owner.setPos(s.owner.getX()+.001,s.owner.getY(),s.owner.getZ());
-            s.update(19); h.assertTrue(TechiesManager.placing(s.owner) && !mine.placed,"turning/slot change do not cancel and no early completion");
+            s.owner.setPos(s.owner.getX()+.19,s.owner.getY(),s.owner.getZ());
+            s.update(19); h.assertTrue(TechiesManager.placing(s.owner) && !mine.placed,"turning, slot change and movement within tolerance do not cancel");
             s.update(20); h.assertTrue(mine.placed && !TechiesManager.placing(s.owner),"red completes exactly at 20 ticks");
             h.assertTrue(ItemStack.matches(original,s.owner.getInventory().getItem(0)),"original count and NBT stay intact");
             int remotes=0;
@@ -106,7 +106,9 @@ public final class TechiesGameTests {
             s.owner.setXRot((float)Math.toDegrees(Math.atan2(s.owner.getEyeY()-(s.support.getY()+1.002),2))); s.place();
             h.assertTrue(TechiesManager.placing(s.owner),"valid placement begins");
             s.owner.setPos(s.owner.getX()+.05,s.owner.getY(),s.owner.getZ()); s.update(1);
-            h.assertTrue(!TechiesManager.placing(s.owner) && mines().isEmpty() && ManaUtil.getMana(s.owner)==95,"movement cancels without refund");
+            h.assertTrue(TechiesManager.placing(s.owner),"small displacement keeps installation active");
+            s.owner.setPos(s.owner.getX()+.16,s.owner.getY(),s.owner.getZ()); s.update(2);
+            h.assertTrue(!TechiesManager.placing(s.owner) && mines().isEmpty() && ManaUtil.getMana(s.owner)==95,"displacement beyond the tolerance cancels without refund");
             h.assertTrue(((Map<UUID,long[]>)field("COOLDOWNS")).get(s.owner.getUUID())[0]==s.tick+100,"cooldown survives cancellation");
             DownedCapability.get(s.owner).setState(DownedState.DOWNED); s.select(MineType.GREEN); s.place(); h.assertTrue(mines().isEmpty(),"downed cannot install");
             DownedCapability.get(s.owner).setState(DownedState.ALIVE); s.phase.setScore(0); s.select(MineType.GREEN); s.place(); h.assertTrue(mines().isEmpty(),"inactive match cannot install");

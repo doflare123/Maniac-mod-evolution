@@ -177,10 +177,6 @@ public final class StatsManager {
         Participant p = participant(player);
         if (p != null) p.stamina.dodgeAttack();
     }
-    public static void wardenStaminaTick(ServerPlayer player, int before, int after, boolean boosting, boolean recoveryDelayed) {
-        Participant p = participant(player);
-        if (p != null) p.stamina.wardenTick(before, after, boosting, recoveryDelayed);
-    }
     public static void perk(ServerPlayer player, String id, String outcome) {
         Participant p = participant(player); if (p == null) return;
         if (p.perks.size() >= 64 && !p.perks.containsKey(id)) return;

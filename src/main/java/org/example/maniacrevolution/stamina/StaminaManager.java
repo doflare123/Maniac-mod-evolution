@@ -15,6 +15,8 @@ import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.StaminaSyncPacket;
 import org.example.maniacrevolution.stats.StatsManager;
+import org.example.maniacrevolution.warden.WardenCombatManager;
+import org.example.maniacrevolution.warden.WardenMovementManager;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -88,9 +90,13 @@ public final class StaminaManager {
     }
 
     public static void updateSprintSpeed(ServerPlayer player) {
+        updateSprintSpeed(player, WardenCombatManager.active(player));
+    }
+
+    private static void updateSprintSpeed(ServerPlayer player, boolean warden) {
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed == null) return;
-        if (player.isSprinting() && !player.isCrouching() && StaminaMovement.usesStamina(player) && canSprint(player)) {
+        if (!warden && player.isSprinting() && !player.isCrouching() && StaminaMovement.usesStamina(player) && canSprint(player)) {
             if (!speed.hasModifier(SPRINT_SPEED)) speed.addTransientModifier(SPRINT_SPEED);
         } else if (speed.hasModifier(SPRINT_SPEED)) {
             speed.removeModifier(SPRINT_SPEED);
@@ -102,20 +108,24 @@ public final class StaminaManager {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) return;
         State state = state(player);
         Vec3 position = player.position();
-        boolean stationary = position.subtract(state.lastPosition).horizontalDistanceSqr() <= STATIONARY_DISTANCE_SQR;
+        double moved = position.subtract(state.lastPosition).horizontalDistanceSqr();
+        boolean stationary = moved <= STATIONARY_DISTANCE_SQR;
         state.lastPosition = position;
         int previous = state.stamina.amount();
+        boolean warden = WardenCombatManager.active(player);
         if (StaminaMovement.usesStamina(player)) {
             boolean dashing = DashMovement.isMoving(player);
             if (!dashing) {
                 boolean sprinting = player.isSprinting() && !player.isCrouching() && previous > 0;
-                state.stamina.tick(sprinting, player.onGround(), stationary);
+                if (warden) sprinting = sprinting && !stationary && moved < 4 && WardenMovementManager.canBoost(player);
+                state.stamina.tick(sprinting, player.onGround(), stationary,
+                        warden ? Stamina.WARDEN_SPRINT_DRAIN : Stamina.SPRINT_DRAIN);
             }
             if (player.isSprinting() && (state.stamina.amount() == 0 || previous == 0)) player.setSprinting(false);
             if (previous != state.stamina.amount()) store(player, state);
             StatsManager.movementStaminaTick(player, previous, state.stamina.amount(), stationary, dashing);
         }
-        updateSprintSpeed(player);
+        updateSprintSpeed(player, warden);
         int amount = state.stamina.amount();
         int sinceSync = player.tickCount - state.lastSync;
         if (state.lastSent < 0 || sinceSync >= RESYNC_INTERVAL || amount != state.lastSent

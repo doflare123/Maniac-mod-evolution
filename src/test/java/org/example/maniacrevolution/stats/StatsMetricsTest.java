@@ -1,7 +1,6 @@
 package org.example.maniacrevolution.stats;
 
 import org.example.maniacrevolution.stamina.Stamina;
-import org.example.maniacrevolution.warden.WardenStamina;
 
 public final class StatsMetricsTest {
     public static void main(String[] args) {
@@ -14,7 +13,6 @@ public final class StatsMetricsTest {
         var copy = metrics.snapshot(); copy.put("damage", 0.0);
         if (metrics.snapshot().get("damage") != 5) throw new AssertionError("Snapshot shares mutable storage");
         movementStamina();
-        wardenStamina();
         System.out.println("StatsMetrics: counters, invalid input, bounds and snapshot isolation passed");
     }
 
@@ -44,21 +42,4 @@ public final class StatsMetricsTest {
         }
     }
 
-    private static void wardenStamina() {
-        var stats = new StaminaStats();
-        var stamina = new WardenStamina();
-        for (int i = 0; i < 121; i++) {
-            int before = stamina.amount();
-            int delay = stamina.delay();
-            stamina.tick(i < 100, true);
-            stats.wardenTick(before, stamina.amount(), stamina.boosting(), stamina.delay() < delay);
-        }
-        var pools = stats.snapshot();
-        var warden = pools.get("warden");
-        if (pools.containsKey("movement") || warden.get("tracked_ticks") != 121 || warden.get("spent_points") != 300
-                || warden.get("recovery_delay_ticks") != 20 || warden.get("recovered_points") != 1
-                || warden.get("depletions") != 1) {
-            throw new AssertionError("Wrong Warden stamina totals: " + warden);
-        }
-    }
 }

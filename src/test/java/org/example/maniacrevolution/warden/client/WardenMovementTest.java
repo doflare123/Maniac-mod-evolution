@@ -10,7 +10,6 @@ import net.minecraft.world.entity.ai.attributes.*;
 import org.example.maniacrevolution.effect.WardenPaceEffect;
 import org.example.maniacrevolution.network.packets.WardenStaminaPacket;
 import org.example.maniacrevolution.warden.WardenAnimationTimeline;
-import org.example.maniacrevolution.warden.WardenStamina;
 import java.util.UUID;
 
 public final class WardenMovementTest {
@@ -22,24 +21,6 @@ public final class WardenMovementTest {
         WardenAbilityAnimationTest.run();
     }
     public static void run() {
-        var stamina = new WardenStamina();
-        for (int i = 0; i < 99; i++) stamina.tick(true, true);
-        check(stamina.amount() == 3 && stamina.boosting(), "five seconds, last running tick available");
-        stamina.tick(true, true);
-        check(stamina.amount() == 0 && stamina.exhausted() && !stamina.boosting(), "pool empty at 100 ticks");
-        for (int i = 0; i < 20; i++) stamina.tick(false, false);
-        check(stamina.amount() == 0 && stamina.delay() == 0, "one-second recovery delay");
-        for (int i = 0; i < 299; i++) stamina.tick(false, false);
-        check(stamina.amount() == 299, "fifteen seconds to refill");
-        stamina.tick(false, false);
-        check(stamina.amount() == 300 && !stamina.exhausted(), "refilled at 300 recovery ticks");
-        for (int i = 0; i < 500; i++) stamina.tick(true, false);
-        check(stamina.amount() == 300, "standing against a wall does not spend stamina");
-        for (int i = 0; i < 100; i++) stamina.tick(true, true);
-        for (int i = 0; i < 320; i++) stamina.tick(true, true);
-        check(stamina.amount() == 300 && !stamina.boosting() && stamina.exhausted(), "holding sprint after exhaustion does not pulse automatically");
-        stamina.tick(false, false); stamina.tick(true, true);
-        check(stamina.boosting() && stamina.amount() == 297, "release and repress rearm sprint");
         speeds();
         var packet = new WardenStaminaPacket(new ResourceLocation("minecraft", "overworld"), 500, 297, 20, true, false);
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
@@ -48,7 +29,7 @@ public final class WardenMovementTest {
         check(!new WardenStaminaPacket(packet.dimension(), 0, 301, 0, false, false).valid()
                 && !new WardenStaminaPacket(packet.dimension(), 0, 0, 0, true, true).valid(), "invalid pool and boost rejected");
         swimming();
-        System.out.println("Warden movement: 5s sprint, 1s delay, 15s recovery, exhaustion latch, wall idle, exact speed effects, wire packet, swim transitions/mesh passed.");
+        System.out.println("Warden movement: speed effects, legacy wire packet, and swim transitions/mesh passed.");
     }
     private static void speeds() {
         var map = new AttributeMap(AttributeSupplier.builder().add(Attributes.MOVEMENT_SPEED, 0.1).build());

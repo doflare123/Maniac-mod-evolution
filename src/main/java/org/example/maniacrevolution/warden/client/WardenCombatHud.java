@@ -19,7 +19,6 @@ public final class WardenCombatHud {
         if (visible() && e.getOverlay().id().equals(VanillaGuiOverlay.CROSSHAIR.id())) e.setCanceled(true);
     }
     public static final IGuiOverlay INSTANCE = (gui, graphics, partial, width, height) -> {
-        WardenMovementClient.render(graphics, width, height);
         if (!visible()) return;
         var mc = Minecraft.getInstance(); int cx = width / 2, cy = height / 2;
         for (var r : WardenReticleLayout.build(WardenCombatClient.charge(partial), mc.level.getGameTime() + partial))
