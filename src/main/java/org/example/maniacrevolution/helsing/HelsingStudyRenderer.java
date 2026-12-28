@@ -75,8 +75,9 @@ final class HelsingStudyRenderer {
         VertexConsumer texture = buffers.getBuffer(RenderType.text(icon));
         int light = cooling ? 90 : 255;
         for (int i = 0; i < 4; i++) {
-            int u = i >= 2 ? 1 : 0;
-            int v = i == 1 || i == 2 ? 1 : 0;
+            // Both billboard axes are inverted, so the front face needs counterclockwise winding.
+            int u = i == 1 || i == 2 ? 1 : 0;
+            int v = i >= 2 ? 1 : 0;
             texture.vertex(matrix, u * 12 - 6, v * 12 - 6, 0.1f).color(light, light, light, 255)
                     .uv(u, v).uv2(LightTexture.FULL_BRIGHT).endVertex();
         }

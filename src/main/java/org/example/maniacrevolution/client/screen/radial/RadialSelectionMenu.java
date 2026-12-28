@@ -14,6 +14,7 @@ public interface RadialSelectionMenu {
     boolean valid();
     void select(int index);
     default int initialSelection() { return 0; }
+    default Component description(int index) { return Component.empty(); }
     default List<Component> details(int index) { return List.of(); }
     default List<Component> footer() { return List.of(); }
 }

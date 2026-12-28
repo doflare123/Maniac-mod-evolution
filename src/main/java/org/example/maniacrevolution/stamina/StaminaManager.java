@@ -31,6 +31,9 @@ public final class StaminaManager {
     private static final AttributeModifier SPRINT_SPEED = new AttributeModifier(
             UUID.fromString("08dcc550-f355-45e2-907b-aa645586132f"), "Maniac Revolution sprint speed",
             0.15, AttributeModifier.Operation.MULTIPLY_TOTAL);
+    private static final AttributeModifier MANIAC_SPRINT_SPEED = new AttributeModifier(
+            UUID.fromString("95ba13cb-564d-4ed8-9d99-0c1c04b34d06"), "Maniac sprint speed",
+            0.32, AttributeModifier.Operation.MULTIPLY_TOTAL);
     private static final Map<ServerPlayer, State> STATES = new HashMap<>();
 
     private static final class State {
@@ -90,17 +93,22 @@ public final class StaminaManager {
     }
 
     public static void updateSprintSpeed(ServerPlayer player) {
-        updateSprintSpeed(player, WardenCombatManager.active(player));
+        updateSprintSpeed(player, WardenCombatManager.active(player), isManiac(player));
     }
 
-    private static void updateSprintSpeed(ServerPlayer player, boolean warden) {
+    private static boolean isManiac(ServerPlayer player) {
+        return player.getTeam() != null && "maniac".equalsIgnoreCase(player.getTeam().getName());
+    }
+
+    private static void updateSprintSpeed(ServerPlayer player, boolean warden, boolean maniac) {
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed == null) return;
-        if (!warden && player.isSprinting() && !player.isCrouching() && StaminaMovement.usesStamina(player) && canSprint(player)) {
-            if (!speed.hasModifier(SPRINT_SPEED)) speed.addTransientModifier(SPRINT_SPEED);
-        } else if (speed.hasModifier(SPRINT_SPEED)) {
-            speed.removeModifier(SPRINT_SPEED);
-        }
+        boolean sprint = !warden && player.isSprinting() && !player.isCrouching()
+                && StaminaMovement.usesStamina(player) && canSprint(player);
+        var desired = sprint ? (maniac ? MANIAC_SPRINT_SPEED : SPRINT_SPEED) : null;
+        if (desired != SPRINT_SPEED && speed.hasModifier(SPRINT_SPEED)) speed.removeModifier(SPRINT_SPEED);
+        if (desired != MANIAC_SPRINT_SPEED && speed.hasModifier(MANIAC_SPRINT_SPEED)) speed.removeModifier(MANIAC_SPRINT_SPEED);
+        if (desired != null && !speed.hasModifier(desired)) speed.addTransientModifier(desired);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -113,19 +121,21 @@ public final class StaminaManager {
         state.lastPosition = position;
         int previous = state.stamina.amount();
         boolean warden = WardenCombatManager.active(player);
+        boolean maniac = !warden && isManiac(player);
         if (StaminaMovement.usesStamina(player)) {
             boolean dashing = DashMovement.isMoving(player);
             if (!dashing) {
                 boolean sprinting = player.isSprinting() && !player.isCrouching() && previous > 0;
                 if (warden) sprinting = sprinting && !stationary && moved < 4 && WardenMovementManager.canBoost(player);
                 state.stamina.tick(sprinting, player.onGround(), stationary,
-                        warden ? Stamina.WARDEN_SPRINT_DRAIN : Stamina.SPRINT_DRAIN);
+                        warden ? Stamina.WARDEN_SPRINT_DRAIN : maniac ? Stamina.MANIAC_SPRINT_DRAIN : Stamina.SPRINT_DRAIN,
+                        maniac ? 3 : 1);
             }
             if (player.isSprinting() && (state.stamina.amount() == 0 || previous == 0)) player.setSprinting(false);
             if (previous != state.stamina.amount()) store(player, state);
             StatsManager.movementStaminaTick(player, previous, state.stamina.amount(), stationary, dashing);
         }
-        updateSprintSpeed(player, warden);
+        updateSprintSpeed(player, warden, maniac);
         int amount = state.stamina.amount();
         int sinceSync = player.tickCount - state.lastSync;
         if (state.lastSent < 0 || sinceSync >= RESYNC_INTERVAL || amount != state.lastSent

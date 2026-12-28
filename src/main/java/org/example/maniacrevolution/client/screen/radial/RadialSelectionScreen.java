@@ -38,7 +38,14 @@ public class RadialSelectionScreen extends Screen {
         double inner = radius * 0.43;
         if (mouseX != lastMouseX || mouseY != lastMouseY) hover(mouseX, mouseY);
         var entries = menu.entries();
-        gui.drawCenteredString(font, title, cx, cy - radius - 25, 0xFFF0E6D4);
+        var description = font.split(menu.description(selected), width - 24);
+        int titleY = Math.max(3, cy - radius - 25 - description.size() * 8);
+        gui.drawCenteredString(font, title, cx, titleY, 0xFFF0E6D4);
+        int descriptionY = titleY + 12;
+        for (var line : description) {
+            gui.drawCenteredString(font, line, cx, descriptionY, 0xFFE8EDF7);
+            descriptionY += 10;
+        }
         gui.flush();
         for (int i = 0; i < count; i++) {
             int color = entries.get(i).color();

@@ -25,7 +25,7 @@ public final class NightmareConfig {
     /** Порог точности взгляда: чем выше, тем ближе цель должна быть к центру экрана. */
     public static final double GAZE_DOT_THRESHOLD = 0.900D;
     /** Сколько рассудка снимается каждый тик, пока Хранитель держит цель во взгляде. */
-    public static final float SANITY_DRAIN_PER_TICK = 1.55F;
+    public static final float SANITY_DRAIN_PER_TICK = 0.775F;
     /** Задержка после последнего взгляда перед началом восстановления рассудка. */
     public static final int SANITY_REGEN_DELAY_TICKS = 320;
     /** Сколько рассудка восстанавливается каждый тик после задержки. */
@@ -50,11 +50,11 @@ public final class NightmareConfig {
     public static final double MAZE_EXIT_RADIUS = 2.4D;
 
     /** Размер стороны арены в блоках. */
-    public static final int ARENA_SIZE = 10;
+    public static final int ARENA_SIZE = 14;
     /** Высота стен арены. */
     public static final int ARENA_WALL_HEIGHT = 5;
     /** Длительность испытания ареной. */
-    public static final int ARENA_DURATION_TICKS = 45 * 20;
+    public static final int ARENA_DURATION_TICKS = 20 * 20;
     /** Количество враждебных мобов, спавнящихся при старте арены. */
     public static final int ARENA_MOB_COUNT = 6;
     /** Количество случайно расставленных укрытий/столбов на арене. */

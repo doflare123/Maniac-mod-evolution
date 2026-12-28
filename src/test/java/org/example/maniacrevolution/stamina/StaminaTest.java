@@ -14,6 +14,7 @@ import java.util.List;
 public final class StaminaTest {
     public static void main(String[] args) throws Exception {
         verifyStamina();
+        verifyManiacSprint();
         verifyWardenSprint();
         verifyStationaryRecovery();
         verifyClips();
@@ -38,6 +39,16 @@ public final class StaminaTest {
         check(!stamina.spend(2 * Stamina.CELL) && stamina.amount() == 99, "A rejected dash preserves stamina");
         stamina.tick(false, true, false);
         check(stamina.spendJump() && stamina.amount() == 0, "A fully recovered cell pays for a jump");
+    }
+
+    private static void verifyManiacSprint() {
+        var stamina = new Stamina(Stamina.MAX);
+        for (int i = 0; i < 124; i++) stamina.tick(true, true, false, Stamina.MANIAC_SPRINT_DRAIN, 3);
+        check(stamina.amount() == 8, "Maniac has one tick left after 124 ticks");
+        stamina.tick(true, true, false, Stamina.MANIAC_SPRINT_DRAIN, 3);
+        check(stamina.amount() == 0, "Maniac sprint lasts 6.25 seconds");
+        for (int i = 0; i < 20; i++) stamina.tick(false, true, false, Stamina.MANIAC_SPRINT_DRAIN, 3);
+        check(stamina.amount() == 60, "Maniac recovers 60 points per second walking");
     }
 
     private static void verifyWardenSprint() {

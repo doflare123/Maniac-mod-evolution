@@ -2,10 +2,11 @@ package org.example.maniacrevolution.stamina;
 
 public final class Stamina {
     public static final int CELLS = 10;
-    // Walking recovery restores one point per tick. Sprint drains two.
+    // Survivor walking recovery restores one point per tick.
     public static final int CELL = 5 * 20;
     public static final int MAX = CELLS * CELL;
     static final int SPRINT_DRAIN = 2;
+    static final int MANIAC_SPRINT_DRAIN = 8;
     static final int WARDEN_SPRINT_DRAIN = MAX / (5 * 20);
     private static final int RECOVERY_SCALE = 100;
     private static final int STATIONARY_RECOVERY_BONUS = 15;
@@ -26,10 +27,14 @@ public final class Stamina {
     }
 
     void tick(boolean sprinting, boolean recovering, boolean stationary, int sprintDrain) {
+        tick(sprinting, recovering, stationary, sprintDrain, 1);
+    }
+
+    void tick(boolean sprinting, boolean recovering, boolean stationary, int sprintDrain, int recoveryRate) {
         if (sprinting) {
             amount = Math.max(0, amount - sprintDrain);
         } else if (recovering && amount < MAX) {
-            int recovery = recoveryRemainder + RECOVERY_SCALE + (stationary ? STATIONARY_RECOVERY_BONUS : 0);
+            int recovery = recoveryRemainder + recoveryRate * (RECOVERY_SCALE + (stationary ? STATIONARY_RECOVERY_BONUS : 0));
             amount = Math.min(MAX, amount + recovery / RECOVERY_SCALE);
             recoveryRemainder = amount < MAX ? recovery % RECOVERY_SCALE : 0;
         }

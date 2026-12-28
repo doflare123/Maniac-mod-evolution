@@ -22,6 +22,9 @@ public final class HelsingBoltWheelScreen extends RadialSelectionScreen {
         public Component title() { return Component.translatable("screen.maniacrev.helsing.bolts"); }
         public KeyMapping binding() { return ModKeybinds.HELSING_SWITCH_BOLT; }
         public int initialSelection() { return HelsingCrossbowItem.selected(crossbow()).ordinal(); }
+        public Component description(int index) {
+            return HelsingBoltItem.description(HelsingBoltItem.Kind.values()[index]);
+        }
         public boolean valid() {
             var player = Minecraft.getInstance().player;
             return player != null && HelsingManager.isSurvivor(player) && !player.isUsingItem()

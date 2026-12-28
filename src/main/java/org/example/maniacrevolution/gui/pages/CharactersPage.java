@@ -12,6 +12,7 @@ import org.example.maniacrevolution.capability.AddictionCapability;
 import org.example.maniacrevolution.gui.GuideScreen;
 import org.example.maniacrevolution.gui.GuideTheme;
 import org.example.maniacrevolution.item.SyringeItem;
+import org.example.maniacrevolution.helsing.HelsingBoltItem;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -72,6 +73,19 @@ public class CharactersPage extends GuidePage {
     // ═════════════════════════════════════════════════════════════════════════
 
     private static void buildExtraSections() {
+        {
+            List<ExtraSection> bolts = new ArrayList<>();
+            for (var kind : HelsingBoltItem.Kind.values()) {
+                bolts.add(new ExtraHeader(kind.key()) {
+                    @Override String localized(String key) { return Component.translatable(key).getString(); }
+                });
+                bolts.add(new ExtraText("") {
+                    @Override String localized(String fallback) { return HelsingBoltItem.description(kind).getString(); }
+                });
+                bolts.add(new ExtraSpacer(4));
+            }
+            registerExtraSections("helsing", bolts);
+        }
 
         // ── agent ─────────────────────────────────────────────────────────────
         {
