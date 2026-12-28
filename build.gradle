@@ -14,7 +14,11 @@ if (!(withVeilProperty in ['true', 'false'])) {
 def withVeil = withVeilProperty == 'true'
 def graphicsVariant = withVeil ? 'veil' : 'no-veil'
 // Keep the existing development output for Veil tools; isolate all no-Veil intermediates.
-if (!withVeil) layout.buildDirectory = layout.projectDirectory.dir('build/no-veil')
+if (!withVeil) {
+    // Keep packaged resources separate from files left by local no-Veil client runs.
+    def outputDir = providers.gradleProperty('packagingBothVariants').isPresent() ? 'build/no-veil/package' : 'build/no-veil'
+    layout.buildDirectory = layout.projectDirectory.dir(outputDir)
+}
 def statsVersion = providers.gradleProperty('mod_stats_version').get()
 if (!(statsVersion ==~ /[A-Za-z0-9][A-Za-z0-9_.-]{0,95}/)) {
     throw new GradleException('mod_stats_version must contain 1-96 letters, digits, dots, underscores or hyphens')
@@ -542,6 +546,17 @@ tasks.register('verifyVeilVariant') {
 tasks.named('check') {
     dependsOn tasks.named('verifyVeilVariant')
     dependsOn tasks.named('verifyAtmosphere')
+}
+
+// Veil changes source sets and dependencies at configuration time, so configure the other variant separately.
+tasks.register('buildBothVariants', GradleBuild) {
+    group = 'build'
+    description = 'Builds and verifies both the Veil and no-Veil JARs in build/libs.'
+    dependsOn 'build'
+    tasks = ['build']
+    startParameter.projectProperties = gradle.startParameter.projectProperties + [
+            withVeil: (!withVeil).toString(), packagingBothVariants: 'true'
+    ]
 }
 
 tasks.withType(JavaCompile).configureEach {
