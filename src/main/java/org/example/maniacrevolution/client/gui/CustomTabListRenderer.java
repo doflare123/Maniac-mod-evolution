@@ -94,11 +94,11 @@ public class CustomTabListRenderer {
     private static Group createGroup(PlayerTeam team) {
         Integer color = team.getColor().getColor();
         if ("maniac".equalsIgnoreCase(team.getName())) {
-            return new Group(Component.translatable(KEY + "maniacs"),
+            return new Group(Component.literal("🔪 ").append(Component.translatable(KEY + "maniacs")),
                     color == null ? 0xFFFF5555 : 0xFF000000 | color, new ArrayList<>());
         }
         if ("survivors".equalsIgnoreCase(team.getName())) {
-            return new Group(Component.translatable(KEY + "survivors"),
+            return new Group(Component.literal("🔍 ").append(Component.translatable(KEY + "survivors")),
                     color == null ? 0xFF55FFFF : 0xFF000000 | color, new ArrayList<>());
         }
         return new Group(team.getDisplayName(), MUTED, new ArrayList<>());
