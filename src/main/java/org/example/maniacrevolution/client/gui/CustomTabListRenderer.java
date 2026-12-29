@@ -1,216 +1,156 @@
 package org.example.maniacrevolution.client.gui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
-import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.data.ClientGameState;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 @OnlyIn(Dist.CLIENT)
 public class CustomTabListRenderer {
+    private static final int WIDTH = 190;
+    private static final int HEADER = 17;
+    private static final int ROW = 14;
+    private static final int GAP = 4;
+    private static final int MUTED = 0xFFB8C0C8;
+    private static final String KEY = "hud.maniacrev.tab.";
+    private static final Comparator<PlayerInfo> ORDER = Comparator
+            .comparing(CustomTabListRenderer::isDead)
+            .thenComparing(player -> player.getProfile().getName(), String.CASE_INSENSITIVE_ORDER);
 
-    private static final ResourceLocation LOBBY_TEXTURE =
-            new ResourceLocation(Maniacrev.MODID, "textures/gui/tab/lobby.png");
-    private static final ResourceLocation MANIACS_TEXTURE =
-            new ResourceLocation(Maniacrev.MODID, "textures/gui/tab/maniacs.png");
-    private static final ResourceLocation SURVIVORS_TEXTURE =
-            new ResourceLocation(Maniacrev.MODID, "textures/gui/tab/survivors.png");
+    private record Group(Component title, int color, List<PlayerInfo> players) {
+        int height(int columns) {
+            return HEADER + ROW * ((players.size() + columns - 1) / columns) + 2;
+        }
+    }
 
-    // Реальный размер текстуры
-    private static final int TEX_SIZE = 256;
+    private static boolean isDead(PlayerInfo player) {
+        return player.getGameMode() == GameType.SPECTATOR;
+    }
 
-    // Отображаемый размер баннера на экране (меньше текстуры — выглядит чётко)
-    private static final int BANNER_W = 192;
-    private static final int BANNER_H = 96;
-
-    private static final int PLAYER_ENTRY_HEIGHT = 10;
-    private static final int PLAYER_ENTRY_WIDTH = BANNER_W;
-    private static final int PADDING = 2;
-
-    // Отступ вокруг подложки
-    private static final int BG_PADDING = 4;
-    // Цвет подложки — тёмный полупрозрачный
-    private static final int BG_COLOR = 0xAA000000;
-
-    public static void render(GuiGraphics graphics, int screenWidth, int screenHeight) {
+    public static void render(GuiGraphics gui, int screenWidth, int screenHeight) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.getConnection() == null) return;
 
-        boolean gameRunning = ClientGameState.isGameRunning();
-
-        int centerX = screenWidth / 2;
-        int startY = 10; // небольшой отступ сверху
-
-        if (!gameRunning) {
-            renderLobbyTab(graphics, mc, centerX, startY);
-        } else {
-            renderGameTab(graphics, mc, centerX, startY);
-        }
-    }
-
-    // ──────────────────────────────────────────────
-    // LOBBY
-    // ──────────────────────────────────────────────
-
-    private static void renderLobbyTab(GuiGraphics graphics, Minecraft mc, int centerX, int startY) {
-        List<PlayerInfo> players = new ArrayList<>(mc.getConnection().getListedOnlinePlayers());
-        players.sort((a, b) -> a.getProfile().getName().compareToIgnoreCase(b.getProfile().getName()));
-
-        int bannerX = centerX - BANNER_W / 2;
-
-        // Считаем полную высоту контента
-        int totalHeight = BANNER_H + PADDING + players.size() * (PLAYER_ENTRY_HEIGHT + 1);
-        if (players.isEmpty()) totalHeight += PLAYER_ENTRY_HEIGHT + 1;
-
-        // Подложка под весь блок
-        renderBackground(graphics,
-                bannerX - BG_PADDING,
-                startY - BG_PADDING,
-                bannerX + BANNER_W + BG_PADDING,
-                startY + totalHeight + BG_PADDING);
-
-        // Баннер
-        renderBanner(graphics, LOBBY_TEXTURE, bannerX, startY);
-
-        int y = startY + BANNER_H + PADDING;
-
-        if (players.isEmpty()) {
-            graphics.drawString(mc.font, "—", bannerX + PADDING, y, 0xAAAAAA, true);
-        } else {
-            for (PlayerInfo player : players) {
-                renderPlayerEntry(graphics, mc, player, bannerX, y, PLAYER_ENTRY_WIDTH);
-                y += PLAYER_ENTRY_HEIGHT + 1;
-            }
-        }
-    }
-
-    // ──────────────────────────────────────────────
-    // GAME
-    // ──────────────────────────────────────────────
-
-    private static void renderGameTab(GuiGraphics graphics, Minecraft mc, int centerX, int startY) {
-        List<PlayerInfo> maniacs = new ArrayList<>();
-        List<PlayerInfo> survivors = new ArrayList<>();
-
+        Map<String, Group> teams = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        List<PlayerInfo> unassigned = new ArrayList<>();
         for (PlayerInfo player : mc.getConnection().getListedOnlinePlayers()) {
             PlayerTeam team = player.getTeam();
-            if (team == null) continue;
-            String teamName = team.getName().toLowerCase();
-            if (teamName.equals("maniac")) maniacs.add(player);
-            else if (teamName.equals("survivors")) survivors.add(player);
-        }
-
-        maniacs.sort((a, b) -> a.getProfile().getName().compareToIgnoreCase(b.getProfile().getName()));
-        survivors.sort((a, b) -> a.getProfile().getName().compareToIgnoreCase(b.getProfile().getName()));
-
-        int bannerX = centerX - BANNER_W / 2;
-
-        // Высота блока маньяков
-        int maniacsRows = Math.max(maniacs.size(), 1);
-        // Высота блока выживших
-        int survivorsRows = Math.max(survivors.size(), 1);
-
-        int totalHeight = BANNER_H + PADDING + maniacsRows * (PLAYER_ENTRY_HEIGHT + 1)
-                + PADDING * 3
-                + BANNER_H + PADDING + survivorsRows * (PLAYER_ENTRY_HEIGHT + 1);
-
-        // Общая подложка
-        renderBackground(graphics,
-                bannerX - BG_PADDING,
-                startY - BG_PADDING,
-                bannerX + BANNER_W + BG_PADDING,
-                startY + totalHeight + BG_PADDING);
-
-        int y = startY;
-
-        // ── Маньяки ──
-        renderBanner(graphics, MANIACS_TEXTURE, bannerX, y);
-        y += BANNER_H + PADDING;
-
-        if (maniacs.isEmpty()) {
-            graphics.drawString(mc.font, "—", bannerX + PADDING, y, 0xAAAAAA, true);
-            y += PLAYER_ENTRY_HEIGHT + 1;
-        } else {
-            for (PlayerInfo player : maniacs) {
-                renderPlayerEntry(graphics, mc, player, bannerX, y, PLAYER_ENTRY_WIDTH);
-                y += PLAYER_ENTRY_HEIGHT + 1;
+            if (team == null) {
+                unassigned.add(player);
+            } else {
+                teams.computeIfAbsent(team.getName(), key -> createGroup(team)).players().add(player);
             }
         }
 
-        y += PADDING * 3;
+        List<Group> groups = new ArrayList<>();
+        for (String id : List.of("maniac", "survivors")) {
+            Group team = teams.remove(id);
+            if (team != null) groups.add(team);
+        }
+        groups.addAll(teams.values());
+        if (!unassigned.isEmpty()) {
+            boolean lobby = groups.isEmpty() && !ClientGameState.isGameRunning();
+            groups.add(new Group(Component.translatable(KEY + (lobby ? "lobby" : "unassigned")), MUTED, unassigned));
+        }
+        if (groups.isEmpty()) return;
 
-        // ── Выжившие ──
-        renderBanner(graphics, SURVIVORS_TEXTURE, bannerX, y);
-        y += BANNER_H + PADDING;
+        int top = 32;
+        int available = screenHeight - top - 8;
+        int columns = 1;
+        int height = totalHeight(groups, columns);
+        while (height > available && (columns + 1) * WIDTH <= screenWidth - 12) {
+            int nextHeight = totalHeight(groups, columns + 1);
+            if (nextHeight == height) break;
+            columns++;
+            height = nextHeight;
+        }
 
-        if (survivors.isEmpty()) {
-            graphics.drawString(mc.font, "—", bannerX + PADDING, y, 0xAAAAAA, true);
-        } else {
-            for (PlayerInfo player : survivors) {
-                renderPlayerEntry(graphics, mc, player, bannerX, y, PLAYER_ENTRY_WIDTH);
-                y += PLAYER_ENTRY_HEIGHT + 1;
-            }
+        int width = columns * WIDTH;
+        float scale = Math.min(1F, Math.min((screenWidth - 12F) / width, (float) available / height));
+        gui.pose().pushPose();
+        gui.pose().translate((screenWidth - width * scale) / 2F, top, 0);
+        gui.pose().scale(scale, scale, 1F);
+        int y = 0;
+        for (Group group : groups) {
+            drawGroup(gui, mc.font, group, y, columns);
+            y += group.height(columns) + GAP;
+        }
+        gui.pose().popPose();
+    }
+
+    private static Group createGroup(PlayerTeam team) {
+        Integer color = team.getColor().getColor();
+        if ("maniac".equalsIgnoreCase(team.getName())) {
+            return new Group(Component.translatable(KEY + "maniacs"),
+                    color == null ? 0xFFFF5555 : 0xFF000000 | color, new ArrayList<>());
+        }
+        if ("survivors".equalsIgnoreCase(team.getName())) {
+            return new Group(Component.translatable(KEY + "survivors"),
+                    color == null ? 0xFF55FFFF : 0xFF000000 | color, new ArrayList<>());
+        }
+        return new Group(team.getDisplayName(), MUTED, new ArrayList<>());
+    }
+
+    private static int totalHeight(List<Group> groups, int columns) {
+        int height = -GAP;
+        for (Group group : groups) height += group.height(columns) + GAP;
+        return height;
+    }
+
+    private static void drawGroup(GuiGraphics gui, Font font, Group group, int y, int columns) {
+        int width = columns * WIDTH;
+        int height = group.height(columns);
+        List<PlayerInfo> players = group.players();
+        players.sort(ORDER);
+        long alive = players.stream().filter(player -> !isDead(player)).count();
+        Component count = Component.translatable(KEY + "alive", alive, players.size());
+        int countX = width - 6 - font.width(count);
+
+        gui.fill(0, y, width, y + height, 0xE61B222A);
+        gui.fill(0, y, width, y + HEADER, 0xE02A333D);
+        gui.renderOutline(0, y, width, height, 0xE064707D);
+        gui.fill(1, y + 1, 4, y + HEADER, group.color());
+        gui.drawString(font, font.plainSubstrByWidth(group.title().getString(), countX - 14),
+                8, y + 5, group.color(), true);
+        gui.drawString(font, count, countX, y + 5, MUTED, true);
+
+        for (int i = 0; i < players.size(); i++) {
+            drawPlayer(gui, font, players.get(i), (i % columns) * WIDTH, y + HEADER + (i / columns) * ROW);
         }
     }
 
-    // ──────────────────────────────────────────────
-    // HELPERS
-    // ──────────────────────────────────────────────
-
-    /**
-     * Полупрозрачный фон под весь блок.
-     */
-    private static void renderBackground(GuiGraphics graphics, int x1, int y1, int x2, int y2) {
-        graphics.fill(x1, y1, x2, y2, BG_COLOR);
-    }
-
-    /**
-     * Рисует баннер: текстура 256x256 → на экране BANNER_W x BANNER_H.
-     * blit(texture, screenX, screenY, destW, destH, u, v, regionW, regionH, texW, texH)
-     */
-    private static void renderBanner(GuiGraphics graphics, ResourceLocation texture, int x, int y) {
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-        // Берём всю текстуру (0,0,256,256) и рисуем её в BANNER_W x BANNER_H
-        graphics.blit(texture, x, y, BANNER_W, BANNER_H, 0, 0, TEX_SIZE, TEX_SIZE, TEX_SIZE, TEX_SIZE);
-    }
-
-    private static void renderPlayerEntry(GuiGraphics graphics, Minecraft mc,
-                                          PlayerInfo player, int x, int y, int width) {
-        // Лёгкий фон строки (чуть светлее основного)
-        graphics.fill(x, y, x + width, y + PLAYER_ENTRY_HEIGHT, 0x33FFFFFF);
-
-        // Голова
-        renderPlayerHead(graphics, player, x + 1, y + 1, 8);
-
-        // Имя
-        Component name = player.getTabListDisplayName() != null
-                ? player.getTabListDisplayName()
-                : Component.literal(player.getProfile().getName());
-        graphics.drawString(mc.font, name, x + 11, y + 1, 0xFFFFFF, true);
-
-        // Пинг
+    private static void drawPlayer(GuiGraphics gui, Font font, PlayerInfo player, int x, int y) {
+        boolean dead = isDead(player);
         int ping = player.getLatency();
-        String pingStr = ping + "ms";
-        int pingColor = ping < 100 ? 0x55FF55 : ping < 200 ? 0xFFFF55 : 0xFF5555;
-        int pingX = x + width - mc.font.width(pingStr) - 2;
-        graphics.drawString(mc.font, pingStr, pingX, y + 1, pingColor, true);
-    }
+        String status = dead ? Component.translatable(KEY + "dead").getString()
+                : ping < 0 ? "-" : ping + " ms";
+        int statusX = x + WIDTH - 6 - font.width(status);
+        int statusColor = dead ? 0xFFE59399 : ping >= 200 ? 0xFFFFB347 : MUTED;
 
-    private static void renderPlayerHead(GuiGraphics graphics, PlayerInfo player, int x, int y, int size) {
-        ResourceLocation skin = player.getSkinLocation();
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-        // Основной слой головы (u=8, v=8, 8x8 из 64x64)
-        graphics.blit(skin, x, y, size, size, 8, 8, 8, 8, 64, 64);
-        // Слой шапки (u=40, v=8)
-        graphics.blit(skin, x, y, size, size, 40, 8, 8, 8, 64, 64);
+        gui.fill(x + 2, y, x + WIDTH - 2, y + ROW - 1, dead ? 0x40000000 : 0x0CFFFFFF);
+        PlayerFaceRenderer.draw(gui, player.getSkinLocation(), x + 5, y + 2, 10);
+        if (dead) gui.fill(x + 5, y + 2, x + 15, y + 12, 0x88000000);
+
+        Component display = player.getTabListDisplayName();
+        String name = display == null ? player.getProfile().getName() : display.getString();
+        int maxWidth = statusX - x - 25;
+        if (font.width(name) > maxWidth) {
+            name = font.plainSubstrByWidth(name, maxWidth - font.width("...")) + "...";
+        }
+        gui.drawString(font, name, x + 19, y + 3, dead ? 0xFF949DA7 : 0xFFF0F2F4, true);
+        gui.drawString(font, status, statusX, y + 3, statusColor, true);
     }
 }

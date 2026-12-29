@@ -1,4 +1,10 @@
 {
+  "hud.maniacrev.tab.lobby": "Lobby",
+  "hud.maniacrev.tab.maniacs": "Maniacs",
+  "hud.maniacrev.tab.survivors": "Survivors",
+  "hud.maniacrev.tab.unassigned": "Unassigned",
+  "hud.maniacrev.tab.dead": "Dead",
+  "hud.maniacrev.tab.alive": "Alive %s/%s",
   "effect.maniacrev.jump_cooldown": "Jump Recovery",
   "key.maniacrev.scp173_blink": "Blink (SCP-173)",
   "hud.maniacrev.scp173.blink": "Blink [%s]",

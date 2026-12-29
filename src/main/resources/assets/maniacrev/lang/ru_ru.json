@@ -1,4 +1,10 @@
 {
+  "hud.maniacrev.tab.lobby": "Лобби",
+  "hud.maniacrev.tab.maniacs": "Маньяки",
+  "hud.maniacrev.tab.survivors": "Выжившие",
+  "hud.maniacrev.tab.unassigned": "Без команды",
+  "hud.maniacrev.tab.dead": "Мёртв",
+  "hud.maniacrev.tab.alive": "В живых %s/%s",
   "effect.maniacrev.jump_cooldown": "Восстановление прыжка",
   "key.maniacrev.scp173_blink": "Моргнуть (SCP-173)",
   "hud.maniacrev.scp173.blink": "Моргание [%s]",

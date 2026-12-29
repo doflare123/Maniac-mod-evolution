@@ -8,6 +8,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.client.gui.CustomTabListRenderer;
+import org.example.maniacrevolution.util.PlayerModeUtil;
 
 @Mod.EventBusSubscriber(modid = Maniacrev.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public class TabListEvent {
@@ -16,7 +17,7 @@ public class TabListEvent {
     public static void onTabListPre(RenderGuiOverlayEvent.Pre event) {
         if (event.getOverlay() == VanillaGuiOverlay.PLAYER_LIST.type()) {
             Minecraft mc = Minecraft.getInstance();
-            if (mc.options.keyPlayerList.isDown()) {
+            if (mc.options.keyPlayerList.isDown() && PlayerModeUtil.isSurvivalOrAdventure(mc.player)) {
                 // Отменяем ванильный таб
                 event.setCanceled(true);
 
