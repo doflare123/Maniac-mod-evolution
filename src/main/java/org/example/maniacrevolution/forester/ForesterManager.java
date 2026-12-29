@@ -281,6 +281,13 @@ public final class ForesterManager {
     @SubscribeEvent public static void death(LivingDeathEvent event) { if (event.getEntity() instanceof ServerPlayer player) cleanup(player); }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) { if (event.getEntity() instanceof ServerPlayer player) cleanup(player); }
     @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent event) { if (event.getEntity() instanceof ServerPlayer player) cleanup(player); }
+    public static void clearTraps(net.minecraft.server.MinecraftServer server) {
+        for (var player : server.getPlayerList().getPlayers()) cleanup(player);
+        CAPTURES.clear();
+        WORK.clear();
+        PRESSED.clear();
+    }
+
     private static void cleanup(ServerPlayer player) { cancelWork(player); PRESSED.remove(player.getUUID()); release(player, false); }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event) { CAPTURES.clear(); WORK.clear(); PRESSED.clear(); ForesterLightBlock.clear(); nextSequence = 0; }
 }

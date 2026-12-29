@@ -15,6 +15,12 @@ import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.capability.FurySwipesCapabilityProvider;
 import org.example.maniacrevolution.data.PlayerDataManager;
 import org.example.maniacrevolution.network.ModNetworking;
+import org.example.maniacrevolution.engineer.EngineerManager;
+import org.example.maniacrevolution.forester.ForesterManager;
+import org.example.maniacrevolution.game.PlacedDevices;
+import org.example.maniacrevolution.stamina.StaminaManager;
+import org.example.maniacrevolution.techies.TechiesManager;
+import org.example.maniacrevolution.util.SaltTracker;
 
 import java.util.Collection;
 
@@ -30,6 +36,17 @@ public class ManiacRevCommands {
         dispatcher.register(
                 Commands.literal("maniacrev")
                         .requires(src -> src.hasPermission(2)) // OP уровень 2 — работает из командных блоков
+
+                        .then(Commands.literal("stamina").requires(src -> src.hasPermission(2))
+                                .then(Commands.literal("restore_all").executes(ctx -> {
+                                    var players = ctx.getSource().getServer().getPlayerList().getPlayers();
+                                    players.forEach(StaminaManager::restore);
+                                    int count = players.size();
+                                    ctx.getSource().sendSuccess(() -> Component.literal("Стамина восстановлена у игроков: " + count), true);
+                                    return count;
+                                })))
+                        .then(Commands.literal("clear_devices").requires(src -> src.hasPermission(2))
+                                .executes(ctx -> clearDevices(ctx.getSource())))
 
                         // maniacrev reset class <targets>
                         .then(Commands.literal("reset")
@@ -57,6 +74,20 @@ public class ManiacRevCommands {
                                 )
                         )
         );
+    }
+
+    private static int clearDevices(CommandSourceStack source) {
+        var server = source.getServer();
+        ForesterManager.clearTraps(server);
+        EngineerManager.clearDevices(server);
+        TechiesManager.clear(server);
+        for (var level : server.getAllLevels()) {
+            SaltTracker.get(level).clearAllSalt(level);
+            PlacedDevices.get(level).clear(level);
+        }
+        ShamanCommands.clearTotems(server);
+        source.sendSuccess(() -> Component.literal("Капканы, баррикады, звуковые панели, мины, соль и тотемы убраны."), true);
+        return 1;
     }
 
     // ── Сброс класса (скорборд + клиентские данные) ───────────────────────────

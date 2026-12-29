@@ -49,6 +49,10 @@ public final class StaminaTest {
         check(stamina.amount() == 0, "Maniac sprint lasts 6.25 seconds");
         for (int i = 0; i < 20; i++) stamina.tick(false, true, false, Stamina.MANIAC_SPRINT_DRAIN, 3);
         check(stamina.amount() == 60, "Maniac recovers 60 points per second walking");
+        stamina.restore();
+        check(stamina.amount() == Stamina.MAX, "Restore fills the entire reserve");
+        stamina.restore();
+        check(stamina.amount() == Stamina.MAX, "Repeated restore cannot exceed the cap");
     }
 
     private static void verifyWardenSprint() {

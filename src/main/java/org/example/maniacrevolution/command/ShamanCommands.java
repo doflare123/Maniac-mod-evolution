@@ -36,8 +36,14 @@ public class ShamanCommands {
 
     private static int killAllTotems(CommandSourceStack src) {
         if (src.getServer() == null) return 0;
+        int n = clearTotems(src.getServer());
+        src.sendSuccess(() -> Component.literal("§aУбито тотемов: §f" + n), true);
+        return n;
+    }
+
+    static int clearTotems(net.minecraft.server.MinecraftServer server) {
         int killed = 0;
-        for (ServerLevel level : src.getServer().getAllLevels()) {
+        for (ServerLevel level : server.getAllLevels()) {
             for (Entity e : level.getAllEntities()) {
                 if (e instanceof TotemEntity totem) {
                     totem.forceKill(); // discard() обходит isInvulnerableTo
@@ -45,8 +51,6 @@ public class ShamanCommands {
                 }
             }
         }
-        final int n = killed;
-        src.sendSuccess(() -> Component.literal("§aУбито тотемов: §f" + n), true);
-        return n;
+        return killed;
     }
 }

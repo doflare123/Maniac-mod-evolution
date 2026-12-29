@@ -5,6 +5,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import org.example.maniacrevolution.game.PlacedDevices;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
@@ -94,6 +95,9 @@ public class TotemEntity extends PathfinderMob {
 
     // ── Tick ─────────────────────────────────────────────────────────────────
 
+    private long deviceGeneration = -1;
+    private PlacedDevices devices;
+
     @Override
     public void tick() {
         super.tick();
@@ -106,6 +110,10 @@ public class TotemEntity extends PathfinderMob {
 
         if (level().isClientSide()) return;
         if (!(level() instanceof ServerLevel sl)) return;
+        if (devices != null && deviceGeneration != devices.generation()) {
+            forceKill();
+            return;
+        }
 
         long gameTick = sl.getGameTime();
 
@@ -221,6 +229,10 @@ public class TotemEntity extends PathfinderMob {
     @Override
     public void onAddedToWorld() {
         super.onAddedToWorld();
+        if (level() instanceof ServerLevel serverLevel) {
+            devices = PlacedDevices.get(serverLevel);
+            if (deviceGeneration < 0) deviceGeneration = devices.generation();
+        }
         lockedPos = new Vec3(getX(), getY(), getZ());
     }
 
@@ -242,6 +254,7 @@ public class TotemEntity extends PathfinderMob {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putLong("DeviceGeneration", deviceGeneration);
         if (ownerUUID != null) tag.putUUID(TAG_OWNER, ownerUUID);
         tag.putInt(TAG_HITS, hitsReceived);
     }
@@ -249,6 +262,7 @@ public class TotemEntity extends PathfinderMob {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        deviceGeneration = tag.getLong("DeviceGeneration");
         if (tag.hasUUID(TAG_OWNER)) ownerUUID = tag.getUUID(TAG_OWNER);
         hitsReceived = tag.getInt(TAG_HITS);
         // После загрузки восстанавливаем locked position

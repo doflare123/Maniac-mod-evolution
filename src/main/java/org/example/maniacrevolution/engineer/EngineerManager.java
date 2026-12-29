@@ -390,7 +390,7 @@ public final class EngineerManager {
             if (active(p) || WORK.containsKey(p.getUUID()) || HUD.containsKey(p.getUUID())) sync(p);
         }
     }
-    public static void resetMatch(MinecraftServer server) {
+    public static void clearDevices(MinecraftServer server) {
         for (var d : List.copyOf(DEVICES.values())) {
             var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, d.key.dimension));
             if (level != null && level.hasChunkAt(d.key.pos) && level.getBlockEntity(d.key.pos) instanceof EngineerDeviceBlockEntity be) remove(be, false);
@@ -398,7 +398,16 @@ public final class EngineerManager {
         for (var p : server.getPlayerList().getPlayers()) {
             Work w = WORK.get(p.getUUID()); if (w != null) p.serverLevel().destroyBlockProgress(p.getId(), w.pos, -1);
         }
-        DEVICES.clear(); WORK.clear(); ACCOUNTS.clear(); LEDGER.clear(); HUD.clear(); match = UUID.randomUUID();
+        DEVICES.clear();
+        WORK.clear();
+        // Invalidate devices in unloaded chunks without resetting player balances.
+        match = UUID.randomUUID();
+        HUD.clear();
+    }
+    public static void resetMatch(MinecraftServer server) {
+        clearDevices(server);
+        ACCOUNTS.clear();
+        LEDGER.clear();
         for (var p : server.getPlayerList().getPlayers()) {
             ModNetworking.sendToPlayer(new EngineerStatePacket(now(p), false, 0, 0, 0, 0, -1, -1, BlockPos.ZERO, -1, 0, List.of()), p);
         }

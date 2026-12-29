@@ -18,6 +18,11 @@ public final class Stamina {
         this.amount = Math.max(0, Math.min(MAX, amount));
     }
 
+    public void restore() {
+        amount = MAX;
+        recoveryRemainder = 0;
+    }
+
     public int amount() {
         return amount;
     }

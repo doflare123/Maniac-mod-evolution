@@ -67,6 +67,13 @@ public final class StaminaManager {
         return spend(player, DashMovement.COST, true);
     }
 
+    public static void restore(ServerPlayer player) {
+        State state = state(player);
+        state.stamina.restore();
+        store(player, state);
+        sync(player, state, false);
+    }
+
     public static int amount(ServerPlayer player) {
         State state = STATES.get(player);
         return state == null ? savedAmount(player) : state.stamina.amount();
