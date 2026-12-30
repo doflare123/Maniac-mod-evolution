@@ -18,7 +18,35 @@ public final class AtmosphereLightIndexTest {
         groupingChecks();
         movementChecks();
         visibilityChecks();
+        bakedChecks();
         System.out.println("Atmosphere light index checks passed");
+    }
+
+    private static void bakedChecks() {
+        int side = BakedLightVolume.SIZE, plane = side * side;
+        var work = new BakedLightVolume.Workspace();
+        int[] rgb = new int[BakedLightVolume.CELLS];
+        boolean[] solid = new boolean[rgb.length];
+        int previous = -1;
+        for (int x : new int[]{48, 32}) {
+            int lamp = 47 * plane + 35 * side + x;
+            Arrays.fill(solid, false);
+            for (int y = 0; y < side; y++) for (int z = 0; z < side; z++)
+                solid[y * plane + z * side + x + 1] = true;
+            solid[lamp] = true;
+            rgb[lamp] = 15 << 24 | 0xFF0000;
+            int[] pixels = new int[rgb.length];
+            BakedLightVolume.propagate(solid, rgb, List.of(lamp), pixels, 16, work);
+            int uv = (47 / 12 * side + 35) * side * 12 + 47 % 12 * side + x;
+            check(pixels[uv] == 255 && pixels[uv - 1] > 0, "Solid red lamp radiates into air");
+            check(pixels[uv + 2] == 0, "Wall stops baked light");
+            check(pixels[uv - 10] == 0, "Bake has bounded reach");
+            check(previous < 0 || previous == pixels[uv - 3], "Moving the volume preserves world-space intensity");
+            previous = pixels[uv - 3];
+            solid[lamp + 1] = false;
+            BakedLightVolume.propagate(solid, rgb, List.of(lamp), pixels, 16, work);
+            check(pixels[uv + 2] > 0, "Opening a door restores propagation");
+        }
     }
 
     private static void visibilityChecks() {

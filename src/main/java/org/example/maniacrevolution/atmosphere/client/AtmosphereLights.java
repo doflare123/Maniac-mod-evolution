@@ -76,6 +76,8 @@ public final class AtmosphereLights {
     // Keep at least one extra section warm beyond the longest row's influence.
     private static final int SCAN_RADIUS = (int) Math.ceil(AtmosphereRules.FOG_END + 9.25 + 1.5 + 17);
     private static final AtmosphereLightIndex index = new AtmosphereLightIndex();
+    private static final BakedLightVolume volume = new BakedLightVolume();
+    private static boolean baked;
     private static final Map<BlockPos, Source> sources = new LinkedHashMap<>();
     private static final Set<Source> pendingVisibility = new LinkedHashSet<>();
     private static final Set<BlockPos> previousSelection = new HashSet<>();
@@ -97,13 +99,14 @@ public final class AtmosphereLights {
 
     /** Stop rendering without throwing away the world index on blindness, menus or quality changes. */
     static void suspend() {
+        baked = false;
         previousPosition = null;
         pendingVisibility.clear();
         sources.clear(); selected.clear(); previousSelection.clear();
         handStrength = new LightTransition(); uploadedCount = uploadedHandCount = 0;
     }
 
-    static void clear() { suspend(); index.clear(); visibilityRevision = 0; }
+    static void clear() { suspend(); volume.clear(); index.clear(); visibilityRevision = 0; }
 
     /** Called after a client block change; normal packet updates and local predictions both pass here. */
     public static void blockChanged(BlockPos block, BlockState before, BlockState after) {
@@ -111,6 +114,7 @@ public final class AtmosphereLights {
         // The lighter's temporary vanilla LIGHT has neither geometry nor an atmospheric emitter.
         if (inertAir(before) && inertAir(after)) return;
         index.invalidate(block);
+        volume.invalidate(block.getX(), block.getZ());
         visibilityRevision++;
     }
 
@@ -123,12 +127,16 @@ public final class AtmosphereLights {
         if (event.getLevel() != Minecraft.getInstance().level) return;
         // Also handles a full chunk packet replacing the contents of an existing section object.
         index.invalidate(event.getChunk().getPos());
+        volume.invalidate(event.getChunk().getPos().getMinBlockX(), event.getChunk().getPos().getMinBlockZ());
         visibilityRevision++;
     }
 
     @SubscribeEvent
     public static void chunkUnloaded(ChunkEvent.Unload event) {
-        if (event.getLevel() == Minecraft.getInstance().level) visibilityRevision++;
+        if (event.getLevel() == Minecraft.getInstance().level) {
+            volume.invalidate(event.getChunk().getPos().getMinBlockX(), event.getChunk().getPos().getMinBlockZ());
+            visibilityRevision++;
+        }
     }
 
     static void tick(GraphicsMode mode, boolean burningHandLight) {
@@ -136,6 +144,12 @@ public final class AtmosphereLights {
         handStrength.tick(burningHandLight ? 1 : 0);
         var mc = Minecraft.getInstance();
         Vec3 eye = mc.player.getEyePosition();
+        baked = mc.level.dimension().location().toString().equals("maniacrev:mansion")
+                || Boolean.getBoolean("maniacrev.atmosphere.bakeLights");
+        if (baked) {
+            volume.tick(mc.level, eye);
+            return;
+        }
         Set<BlockPos> found = new HashSet<>();
         for (var group : nearbyGroups(eye)) {
             if (group.position().distanceToSqr(eye) > SCAN_RADIUS * SCAN_RADIUS) continue;
@@ -406,8 +420,16 @@ public final class AtmosphereLights {
         }
     }
 
-    static void upload(PostPipeline pipeline, GraphicsMode mode, Vec3 lamp, boolean anchored, float partialTick) {
+    static void upload(PostPipeline pipeline, PostPipeline.Context context, GraphicsMode mode, Vec3 lamp, boolean anchored, float partialTick) {
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        boolean useVolume = mode.enabled() && baked && volume.textureId() != 0;
+        pipeline.setInt("UseBakedLight", useVolume ? 1 : 0);
+        if (useVolume) {
+            context.setSampler("BakedLightSampler", volume.textureId());
+            BlockPos origin = volume.origin();
+            pipeline.setVector("BakedEye", (float)(camera.x - origin.getX()),
+                    (float)(camera.y - origin.getY()), (float)(camera.z - origin.getZ()));
+        }
         int count = 0;
         if (mode.enabled() && lamp != null && AtmosphereRules.lightIntersectsView(lamp.distanceTo(camera), 10)
                 && (!anchored || clearRay(camera, lamp, null))) {
@@ -415,7 +437,7 @@ public final class AtmosphereLights {
         }
         pipeline.setInt("HandLightCount", count); uploadedHandCount = count;
         Map<Source, Integer> slots = new IdentityHashMap<>();
-        if (mode.enabled()) for (Source source : selected) {
+        if (mode.enabled() && !baked) for (Source source : selected) {
             if (count == MAX_SOURCES) break;
             slots.put(source, count);
             var group = source.group;
@@ -457,7 +479,7 @@ public final class AtmosphereLights {
     static float handStrength() { return handStrength.value(1); }
     static int cachedSections() { return index.size(); }
     static long sectionScans() { return index.scans(); }
-    static int groupCount() { return sources.size(); }
+    static int groupCount() { return baked ? volume.lamps() : sources.size(); }
     static int rowSizeAt(BlockPos block) {
         for (Source source : sources.values()) if (source.group.contains(block)) return source.group.members().size();
         return 0;

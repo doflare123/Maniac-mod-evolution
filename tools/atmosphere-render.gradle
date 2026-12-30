@@ -31,12 +31,14 @@ allprojects {
             property 'maniacrev.atmosphere.benchmark', project.findProperty('atmosphereBenchmark') ?: ''
             property 'maniacrev.atmosphere.lightBenchmark', project.hasProperty('atmosphereLightBenchmark').toString()
             property 'maniacrev.atmosphere.mapBenchmark', project.findProperty('atmosphereMapBenchmark') ?: ''
+            property 'maniacrev.atmosphere.bakeLights', project.hasProperty('atmosphereBakeLights').toString()
             property 'maniacrev.atmosphere.mapBenchmarkMode', project.findProperty('atmosphereMapBenchmarkMode') ?: 'HEAVY'
             property 'maniacrev.atmosphere.mapBenchmarkWidth', project.findProperty('atmosphereMapBenchmarkWidth') ?: '3840'
             property 'maniacrev.atmosphere.mapLightBreakdown', project.hasProperty('atmosphereMapLightBreakdown').toString()
             property 'maniacrev.atmosphere.probeWidth', project.findProperty('atmosphereProbeWidth') ?: '0'
             mods { maniacrev { source sourceSets.test } }
-            args '--width', mapProbe ? '3840' : '960', '--height', mapProbe ? '2160' : '540'
+            // The benchmark resizes its framebuffer separately. Keep the native window manageable.
+            args '--width', '960', '--height', '540'
         }
     }
 }

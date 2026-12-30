@@ -203,7 +203,7 @@ public final class AtmosphereClient {
         pipeline.setInt("FogSamples", graphicsMode().fogSamples());
         Vec3 light = testLight ? lampPosition : holdingBurningLighter()
                 ? mc.player.getEyePosition(mc.getFrameTime()).add(0, -0.3, 0) : null;
-        AtmosphereLights.upload(pipeline, current == Profile.OFF ? GraphicsMode.OFF : graphicsMode(),
+        AtmosphereLights.upload(pipeline, event.getContext(), current == Profile.OFF ? GraphicsMode.OFF : graphicsMode(),
                 light, testLight, mc.getFrameTime());
         AtmosphereBenchmark.configureUniforms(pipeline);
     }

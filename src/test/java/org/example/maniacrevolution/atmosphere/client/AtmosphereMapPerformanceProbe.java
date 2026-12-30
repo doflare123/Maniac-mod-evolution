@@ -71,7 +71,8 @@ public final class AtmosphereMapPerformanceProbe {
         try {
             if (!loading) {
                 if (mc.screen == null || mc.getOverlay() != null) return;
-                String save = LABEL.startsWith("walk-mansion-") ? "perf-mansion" : "perf-map";
+                String save = LABEL.startsWith("walk-project-") ? "perf-project"
+                        : LABEL.startsWith("walk-mansion-") ? "perf-mansion" : "perf-map";
                 if (!Files.exists(mc.gameDirectory.toPath().resolve("saves/" + save + "/level.dat")))
                     throw new AssertionError("Prepare a copy of the map as saves/" + save + " first");
                 loading = true; started = System.nanoTime();
@@ -113,6 +114,13 @@ public final class AtmosphereMapPerformanceProbe {
             ClientGameSettings.setGraphicsMode(MODE);
             if (mc.isPaused()) return;
             if (WALK) {
+                if (ticks == 75 && captured == ticks) {
+                    Maniacrev.LOGGER.info("Walk: {} world emitters/groups, {} shader slots",
+                            AtmosphereLights.groupCount(), AtmosphereLights.sourceCount());
+                    if (Boolean.getBoolean("maniacrev.atmosphere.bakeLights")
+                            && (AtmosphereLights.groupCount() == 0 || AtmosphereLights.sourceCount() != 0))
+                        throw new AssertionError("Expected baked emitters without camera-selected lamps");
+                }
                 mc.options.hideGui = true;
                 mc.options.setCameraType(CameraType.FIRST_PERSON);
                 if (ticks > 0 && captured != ticks) return;
