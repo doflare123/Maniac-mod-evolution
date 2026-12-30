@@ -46,6 +46,9 @@ public final class AtmosphereMapPerformanceProbe {
     private static int ticks, view = -1, query;
     private static long started;
     private static Vec3 recent;
+    private static final boolean WALK = LABEL.startsWith("walk-");
+    private static int captured = -1;
+    private static final StringBuilder trace = new StringBuilder("tick,x,y,z,luma,lights\n");
     private static final ArrayList<Double> samples = new ArrayList<>();
     private static final StringBuilder report = new StringBuilder("view,x,y,z,yaw,width,height,groups,median_ms,p95_ms\n");
     private static final StringBuilder breakdown = new StringBuilder("repeat,mode,surface_light,contact_shadows,width,height,groups,frames,median_ms,p95_ms\n");
@@ -68,13 +71,14 @@ public final class AtmosphereMapPerformanceProbe {
         try {
             if (!loading) {
                 if (mc.screen == null || mc.getOverlay() != null) return;
-                if (!Files.exists(mc.gameDirectory.toPath().resolve("saves/perf-map/level.dat")))
-                    throw new AssertionError("Prepare a copy of the map as saves/perf-map first");
+                String save = LABEL.startsWith("walk-mansion-") ? "perf-mansion" : "perf-map";
+                if (!Files.exists(mc.gameDirectory.toPath().resolve("saves/" + save + "/level.dat")))
+                    throw new AssertionError("Prepare a copy of the map as saves/" + save + " first");
                 loading = true; started = System.nanoTime();
                 mc.options.pauseOnLostFocus = false;
                 mc.options.enableVsync().set(false);
                 mc.options.framerateLimit().set(260);
-                mc.createWorldOpenFlows().loadLevel(mc.screen, "perf-map");
+                mc.createWorldOpenFlows().loadLevel(mc.screen, save);
                 return;
             }
             if (System.nanoTime() - started > TimeUnit.MINUTES.toNanos(5)) throw new AssertionError("Map benchmark timed out");
@@ -108,6 +112,24 @@ public final class AtmosphereMapPerformanceProbe {
             }
             ClientGameSettings.setGraphicsMode(MODE);
             if (mc.isPaused()) return;
+            if (WALK) {
+                mc.options.hideGui = true;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                if (ticks > 0 && captured != ticks) return;
+                if (++ticks > 300) {
+                    Files.writeString(mc.gameDirectory.toPath().resolve("benchmark-" + LABEL + "/walk.csv"), trace);
+                    finish(mc);
+                    return;
+                }
+                int step = Math.max(0, Math.min(120, ticks - 80));
+                if (ticks > 220) step = 120 - (ticks - 220);
+                if (ticks == 1 || ticks > 80 && ticks <= 200 || ticks > 220) {
+                    if (LABEL.contains("corridor"))
+                        teleport(mc, new Vec3(-257.5 + step * .25, 41, -15.5), -90);
+                    else teleport(mc, DENSE_HALL.add((step - 60) * .2, 0, 0), DENSE_YAW);
+                }
+                return;
+            }
             if (++ticks < 60) return;
             if (view >= 0 && samples.size() < 40) return;
             if (view >= 0) {
@@ -136,6 +158,30 @@ public final class AtmosphereMapPerformanceProbe {
         } catch (Exception | AssertionError error) {
             done = true; Maniacrev.LOGGER.error("Atmosphere map benchmark FAILED", error); mc.stop();
         }
+    }
+
+    @SubscribeEvent
+    public static void captureWalk(TickEvent.RenderTickEvent event) {
+        if (!WALK || done || ticks == 0 || captured == ticks || event.phase != TickEvent.Phase.END) return;
+        var mc = Minecraft.getInstance();
+        captured = ticks;
+        if (ticks < 70) return;
+        var output = mc.gameDirectory.toPath().resolve("benchmark-" + LABEL);
+        try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            Files.createDirectories(output);
+            long sum = 0, n = 0;
+            for (int y = image.getHeight()/4; y < image.getHeight()*3/4; y += 3)
+                for (int x = image.getWidth()/4; x < image.getWidth()*3/4; x += 3) {
+                    int pixel = image.getPixelRGBA(x,y);
+                    sum += (pixel & 255) + 2 * ((pixel >> 8) & 255) + ((pixel >> 16) & 255);
+                    n++;
+                }
+            Vec3 p = mc.gameRenderer.getMainCamera().getPosition();
+            trace.append(ticks + "," + p.x + "," + p.y + "," + p.z + "," + sum/(4.0*n) + ",");
+            for (var key : AtmosphereLights.selectedKeys()) trace.append(key.getX()+":"+key.getY()+":"+key.getZ()+" ");
+            trace.append('\n');
+            image.writeToFile(output.resolve(ticks + ".png"));
+        } catch (Exception e) { throw new RuntimeException(e); }
     }
 
     private static void tickBreakdown(Minecraft mc) throws Exception {

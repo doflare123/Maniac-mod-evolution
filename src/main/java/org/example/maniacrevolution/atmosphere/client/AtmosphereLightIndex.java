@@ -15,6 +15,26 @@ final class AtmosphereLightIndex {
     static final int MAX_SECTIONS = 2048;
     static final int MAX_ROW = 4;
 
+    /** A single failed sight test at a doorway must not switch a whole fixture off. */
+    static final class VisibilityFade {
+        private static final int STEPS = 4;
+        private int previous, current;
+        private boolean missed;
+
+        boolean tick(boolean visible, boolean retained) {
+            if (!retained) current = 0;
+            previous = current;
+            if (visible) current = Math.min(STEPS, current + 1);
+            else if (missed) current = Math.max(0, current - 1);
+            missed = !visible;
+            return previous > 0 || current > 0;
+        }
+
+        float value(float partialTick) {
+            return (previous + (current - previous) * Math.max(0, Math.min(1, partialTick))) / STEPS;
+        }
+    }
+
     record Emitter(BlockPos block, Vec3 position, int emission, int color, BlockState state) {}
 
     record Group(List<Emitter> members, Vec3 position, Vec3 extent, int emission, int color) {
@@ -65,6 +85,29 @@ final class AtmosphereLightIndex {
     void clear() { sections.clear(); scans = 0; }
     int size() { return sections.size(); }
     long scans() { return scans; }
+
+    /** Distance to the closest point of the section, including faces across chunk borders. */
+    static double sectionDistanceSquared(Vec3 eye, int cx, int sy, int cz) {
+        double x = Math.max(0, Math.abs(eye.x - ((cx << 4) + 8)) - 8);
+        double y = Math.max(0, Math.abs(eye.y - ((sy << 4) + 8)) - 8);
+        double z = Math.max(0, Math.abs(eye.z - ((cz << 4) + 8)) - 8);
+        return x * x + y * y + z * z;
+    }
+
+    /** Project half a second of travel. Ignore teleports and tiny position corrections. */
+    static Vec3 lookAhead(Vec3 previous, Vec3 current) {
+        if (previous == null) return Vec3.ZERO;
+        Vec3 step = current.subtract(previous);
+        double speed = step.length();
+        return speed < .015 || speed > 2 ? Vec3.ZERO : step.scale(Math.min(10, 6 / speed));
+    }
+
+    static <T> void prioritizeRoute(List<T> candidates, Comparator<T> near, Comparator<T> ahead,
+                                   int nearCount, int routeCount) {
+        prioritizeNearest(candidates, near, nearCount);
+        if (ahead != null && candidates.size() > nearCount)
+            prioritizeNearest(candidates.subList(nearCount, candidates.size()), ahead, routeCount);
+    }
 
     /** Give nearby lights first choice of slots, preserving sector order for the remaining candidates. */
     static <T> void prioritizeNearest(List<T> candidates, Comparator<T> priority, int limit) {

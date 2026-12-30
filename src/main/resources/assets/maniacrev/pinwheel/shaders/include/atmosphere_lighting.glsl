@@ -62,7 +62,9 @@ float screenOcclusion(vec3 relative, float nearBias, float farBias, int index) {
     float blocked = smoothstep(nearBias, farBias, -probe.z - surfaceZ);
     if (blocked <= 0.0) return 0.0;
     if (emitterSurface(viewToWorldSpaceDirection(surfaceVS), index)) return 0.0;
-    return blocked;
+    // Depth outside the viewport is unknown. Fade the test out before a probe leaves the screen.
+    vec2 edge = min(uv, 1.0 - uv);
+    return blocked * smoothstep(0.001, 0.06, min(edge.x, edge.y));
 }
 
 float lightDepthOcclusion(vec3 relative, vec3 end, int index) {
@@ -100,9 +102,9 @@ vec3 pointLightFog(vec3 direction, float distance) {
             float start = max(1.5, alongRay - halfChord);
             float finish = min(end, alongRay + halfChord);
             if (finish <= start) continue;
-            // Keep the cheap unobstructed-lamp path; only hidden centers need local fog probes.
-            bool checkShadows = index >= HandLightCount && ContactShadows > 0.5
-                    && screenOcclusion(point, 0.9, 1.4, index) > 0.001;
+            // A single depth texel at the lamp can cross a doorway and toggle the entire fog volume.
+            // Only the local sample's path should determine its shadow.
+            bool checkShadows = index >= HandLightCount && ContactShadows > 0.5;
             float stepLength = (finish - start) / float(samples);
             float energy = 0.0;
             for (int sampleIndex = 0; sampleIndex < 8; ++sampleIndex) {

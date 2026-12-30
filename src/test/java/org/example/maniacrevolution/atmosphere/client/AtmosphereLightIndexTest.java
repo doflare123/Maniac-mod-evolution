@@ -5,6 +5,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.*;
 
@@ -16,10 +17,32 @@ public final class AtmosphereLightIndexTest {
         cacheChecks();
         groupingChecks();
         movementChecks();
+        visibilityChecks();
         System.out.println("Atmosphere light index checks passed");
     }
 
+    private static void visibilityChecks() {
+        var fade = new AtmosphereLightIndex.VisibilityFade();
+        for (int i = 0; i < 4; i++) {
+            check(fade.tick(true, i != 0), "Visible light gets a slot");
+            check(fade.value(.5F) == (i + .5F) / 4, "Continuous visibility ramp");
+        }
+        check(fade.tick(false, true) && fade.value(1) == 1, "Ignore a single occlusion miss");
+        check(fade.tick(true, true) && fade.value(0) == 1, "No flash on reacquisition");
+        for (int i = 0; i < 5; i++) check(fade.tick(false, true), "Keep slot through final fade frame");
+        check(!fade.tick(false, true), "Release occluded light");
+        fade.tick(true, true);
+        check(fade.tick(true, false) && fade.value(0) == 0, "Eviction resets stale power");
+    }
+
     private static void movementChecks() {
+        var eye = new Vec3(-0.5, 64, 8);
+        check(AtmosphereLightIndex.sectionDistanceSquared(eye, -1, 4, 0) == 0, "Containing section");
+        check(AtmosphereLightIndex.sectionDistanceSquared(eye, 0, 4, 0) == .25, "Across a chunk border");
+        check(AtmosphereLightIndex.sectionDistanceSquared(eye, -1, 2, 0) == 256, "Below the player");
+        check(AtmosphereLightIndex.sectionDistanceSquared(eye, -1, 7, 0) == 48 * 48, "Upper face in range");
+        check(AtmosphereLightIndex.sectionDistanceSquared(eye, -1, 8, 0) == 64 * 64, "Upper face outside range");
+        check(AtmosphereLightIndex.sectionDistanceSquared(eye, 2, 6, 3) > 56 * 56, "Exclude cube corners");
         // A full shader of previously visible lamps precedes a newly entered room.
         List<Integer> lamps = new ArrayList<>();
         for (int i = 0; i < 96; i++) lamps.add(i);
@@ -28,6 +51,16 @@ public final class AtmosphereLightIndexTest {
         for (int i = 32; i < 96; i++) check(lamps.get(i) == i - 32, "Keep remaining sector order");
         AtmosphereLightIndex.prioritizeNearest(lamps, Comparator.naturalOrder(), 32);
         check(lamps.get(0) == 0 && new HashSet<>(lamps).size() == 96, "Reversing direction preserves all lamps");
+        Vec3 forward = AtmosphereLightIndex.lookAhead(Vec3.ZERO, new Vec3(.25, 0, 0));
+        check(forward.x == 2.5, "Predict half a second of walking");
+        check(AtmosphereLightIndex.lookAhead(Vec3.ZERO, new Vec3(0, -1, 0)).y == -6, "Bound vertical prediction");
+        check(AtmosphereLightIndex.lookAhead(eye, eye).equals(Vec3.ZERO), "Stationary player");
+        check(AtmosphereLightIndex.lookAhead(Vec3.ZERO, eye).equals(Vec3.ZERO), "Ignore teleports");
+        AtmosphereLightIndex.prioritizeRoute(lamps, Comparator.naturalOrder(), Comparator.reverseOrder(), 32, 16);
+        for (int i = 0; i < 32; i++) check(lamps.get(i) == i, "Keep closest lights");
+        for (int i = 0; i < 16; i++) check(lamps.get(32 + i) == 95 - i, "Promote route beyond 64 slots");
+        AtmosphereLightIndex.prioritizeRoute(lamps, Comparator.reverseOrder(), Comparator.naturalOrder(), 32, 16);
+        check(lamps.get(32) == 0 && new HashSet<>(lamps).size() == 96, "Reverse without losing reserves");
     }
 
     private static void cacheChecks() {
