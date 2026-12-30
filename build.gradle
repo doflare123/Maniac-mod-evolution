@@ -112,6 +112,7 @@ if (!withVeil) {
     sourceSets.test.java {
         // These probes exercise Veil APIs and cannot run in a client without the library.
         exclude 'org/example/maniacrevolution/atmosphere/AtmosphereRenderProbe.java',
+                'org/example/maniacrevolution/atmosphere/client/CreateRevolutionWorld.java',
                 'org/example/maniacrevolution/atmosphere/AtmospherePerformanceProbe.java',
                 'org/example/maniacrevolution/atmosphere/AtmosphereLightPerformanceProbe.java',
                 'org/example/maniacrevolution/atmosphere/client/AtmosphereMapPerformanceProbe.java',
@@ -202,6 +203,14 @@ tasks.register('verifyStatsOutbox', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'org.example.maniacrevolution.stats.StatsOutboxTest'
+}
+
+tasks.register('bakeRevolutionLights', JavaExec) {
+    group = 'build'
+    description = 'Regenerate the three static light maps from the bundled Revolution template.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.example.maniacrevolution.atmosphere.client.BakeRevolutionLights'
 }
 
 tasks.register('verifyAtmosphereLightCache', JavaExec) {

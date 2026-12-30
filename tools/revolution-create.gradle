@@ -1,0 +1,11 @@
+// Create an isolated singleplayer save without opening or overwriting existing saves.
+allprojects {
+    afterEvaluate {
+        minecraft.runs.client {
+            workingDirectory project.file('run/revolution-create')
+            property 'maniacrev.createRevolution', 'true'
+            property 'maniacrev.checkArenaLights', project.hasProperty('checkArenaLights').toString()
+            mods { maniacrev { source sourceSets.test } }
+        }
+    }
+}

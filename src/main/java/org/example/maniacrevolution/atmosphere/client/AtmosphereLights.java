@@ -144,8 +144,9 @@ public final class AtmosphereLights {
         handStrength.tick(burningHandLight ? 1 : 0);
         var mc = Minecraft.getInstance();
         Vec3 eye = mc.player.getEyePosition();
-        baked = mc.level.dimension().location().toString().equals("maniacrev:mansion")
-                || Boolean.getBoolean("maniacrev.atmosphere.bakeLights");
+        baked = volume.useArena(mc.level.dimension().location());
+        if (baked) return;
+        baked = Boolean.getBoolean("maniacrev.atmosphere.bakeLights");
         if (baked) {
             volume.tick(mc.level, eye);
             return;
@@ -427,6 +428,8 @@ public final class AtmosphereLights {
         if (useVolume) {
             context.setSampler("BakedLightSampler", volume.textureId());
             BlockPos origin = volume.origin();
+            BlockPos size = volume.size();
+            pipeline.setVector("BakedSize", (float) size.getX(), (float) size.getY(), (float) size.getZ());
             pipeline.setVector("BakedEye", (float)(camera.x - origin.getX()),
                     (float)(camera.y - origin.getY()), (float)(camera.z - origin.getZ()));
         }

@@ -3,27 +3,44 @@ package org.example.maniacrevolution.atmosphere.client;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.phys.Vec3;
 
+import java.io.BufferedInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.zip.GZIPInputStream;
 
 /** World-aligned light volume. Only copied block palettes reach the worker thread. */
 final class BakedLightVolume {
     // At most eight blocks of motion before recentering, then 28 of fog and ten of propagation.
     static final int SIZE = 96, PLANE = SIZE * SIZE, CELLS = SIZE * PLANE;
-    private static final int[] OFFSETS = {1, -1, SIZE, -SIZE, PLANE, -PLANE};
     private record Section(int offset, PalettedContainer<BlockState> blocks) {}
     private record Bake(BlockPos origin, int[] pixels, int lamps, Workspace workspace) {}
     // One worker per volume. Keep the flood queues across channels and rebakes.
     static final class Workspace {
-        final int[] queue = new int[CELLS], pending = new int[CELLS];
-        final byte[] power = new byte[CELLS], marks = new byte[CELLS];
+        final int width, depth;
+        final int[] queue, pending;
+        final byte[] power, marks;
+
+        Workspace() { this(SIZE, SIZE, SIZE); }
+        Workspace(int width, int height, int depth) {
+            this.width = width;
+            this.depth = depth;
+            int cells = Math.multiplyExact(width * depth, height);
+            queue = new int[cells];
+            pending = new int[cells];
+            power = new byte[cells];
+            marks = new byte[cells];
+        }
     }
     private Workspace workspace;
     private CompletableFuture<Bake> job;
@@ -31,6 +48,49 @@ final class BakedLightVolume {
     private DynamicTexture texture;
     private boolean dirty = true;
     private int cooldown, lamps;
+    private BlockPos size = new BlockPos(SIZE, SIZE, SIZE);
+    private CompletableFuture<Arena> loading;
+    private boolean staticMap;
+
+    record Arena(BlockPos origin, BlockPos size, int lamps, int[] pixels) {}
+
+    static Arena readArena(String name) {
+        String path = "/maniacrev/lighting/" + name + ".light.gz";
+        try (var stream = BakedLightVolume.class.getResourceAsStream(path)) {
+            if (stream == null) throw new IOException("Missing " + path);
+            try (var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(stream)))) {
+                if (in.readInt() != 0x4D524C01) throw new IOException("Bad light map version");
+                BlockPos origin = BlockPos.of(in.readLong());
+                int w = in.readInt(), h = in.readInt(), d = in.readInt(), count = in.readInt();
+                if (w < 1 || h < 1 || d < 1 || w > 340 || h > 192 || d > 340 || h % 12 != 0 || count < 1)
+                    throw new IOException("Invalid light map dimensions");
+                int[] pixels = new int[w * h * d];
+                for (int i = 0; i < pixels.length; i++) pixels[i] = in.readInt();
+                if (in.read() != -1) throw new IOException("Trailing light data");
+                return new Arena(origin, new BlockPos(w, h, d), count, pixels);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(path, e);
+        }
+    }
+
+    // Cleared by the client level-change hook. A camera move never replaces a static atlas.
+    boolean useArena(ResourceLocation dimension) {
+        String name = dimension.getPath();
+        if (!dimension.getNamespace().equals("maniacrev")
+                || !(name.equals("mansion") || name.equals("pizzeria") || name.equals("fort"))) return false;
+        if (!staticMap) {
+            staticMap = true;
+            loading = CompletableFuture.supplyAsync(() -> readArena(name));
+        }
+        if (loading != null && loading.isDone()) {
+            Arena arena = loading.join();
+            loading = null;
+            size = arena.size;
+            publish(new Bake(arena.origin, arena.pixels, arena.lamps, null));
+        }
+        return true;
+    }
 
     void invalidate(int x, int z) {
         if (requested != null && x >= requested.getX() && x < requested.getX() + SIZE
@@ -40,6 +100,9 @@ final class BakedLightVolume {
     void clear() {
         if (texture != null) texture.close();
         texture = null;
+        staticMap = false;
+        loading = null;
+        size = new BlockPos(SIZE, SIZE, SIZE);
         job = null;
         workspace = null;
         origin = requested = null;
@@ -108,6 +171,8 @@ final class BakedLightVolume {
     }
 
     static void propagate(boolean[] solid, int[] rgb, List<Integer> emitters, int[] pixels, int shift, Workspace work) {
+        int width = work.width, depth = work.depth, plane = width * depth;
+        int[] offsets = {1, -1, width, -width, plane, -plane};
         byte[] power = work.power, marks = work.marks;
         Arrays.fill(power, (byte) 0);
         Arrays.fill(marks, (byte) 0);
@@ -125,11 +190,11 @@ final class BakedLightVolume {
             for (int k = 0; k < tail; k++) {
                 int i = queue[k], next = (power[i] & 255) - 26;
                 if (next <= 0) continue;
-                for (int offset : OFFSETS) {
+                for (int offset : offsets) {
                     int j = i + offset;
-                    if (j < 0 || j >= CELLS || solid[j] || (power[j] & 255) >= next) continue;
-                    if (Math.abs(offset) == 1 && i / SIZE != j / SIZE
-                            || Math.abs(offset) == SIZE && i / PLANE != j / PLANE) continue;
+                    if (j < 0 || j >= power.length || solid[j] || (power[j] & 255) >= next) continue;
+                    if (Math.abs(offset) == 1 && i / width != j / width
+                            || Math.abs(offset) == width && i / plane != j / plane) continue;
                     power[j] = (byte) next;
                     if (marks[j] != wave) {
                         pending[count++] = j;
@@ -140,17 +205,17 @@ final class BakedLightVolume {
             int[] swap = queue; queue = pending; pending = swap;
             tail = count;
         }
-        for (int i = 0; i < CELLS; i++) {
+        for (int i = 0; i < power.length; i++) {
             if (power[i] == 0) continue;
-            int y = i / PLANE;
-            int u = i % SIZE + (y % 12) * SIZE, v = i / SIZE % SIZE + (y / 12) * SIZE;
+            int y = i / plane;
+            int u = i % width + (y % 12) * width, v = i / width % depth + (y / 12) * depth;
             int value = power[i] & 255;
-            pixels[u + v * SIZE * 12] |= (value * value / 255) << (16 - shift);
+            pixels[u + v * width * 12] |= (value * value / 255) << (16 - shift);
         }
     }
 
     private void publish(Bake bake) {
-        if (texture == null) texture = new DynamicTexture(SIZE * 12, SIZE * 8, false);
+        if (texture == null) texture = new DynamicTexture(size.getX() * 12, size.getZ() * (size.getY() / 12), false);
         var image = texture.getPixels();
         for (int i = 0; i < CELLS; i++)
             image.setPixelRGBA(i % image.getWidth(), i / image.getWidth(), bake.pixels[i] | 0xFF000000);
@@ -163,4 +228,5 @@ final class BakedLightVolume {
     int lamps() { return lamps; }
     int textureId() { return texture == null ? 0 : texture.getId(); }
     BlockPos origin() { return origin; }
+    BlockPos size() { return size; }
 }

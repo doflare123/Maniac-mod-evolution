@@ -10,6 +10,7 @@ uniform float ContactShadows;
 uniform sampler2D BakedLightSampler;
 uniform int UseBakedLight;
 uniform vec3 BakedEye;
+uniform vec3 BakedSize;
 
 vec3 tintLight(vec3 emitted) {
     float energy = dot(emitted, vec3(0.2126, 0.7152, 0.0722));
@@ -22,17 +23,17 @@ vec3 sourceColor(int index) {
     return tintLight(LightColorPower[index].rgb) * LightColorPower[index].a;
 }
 
-// 96 horizontal slices in a 12 x 8 atlas. Hardware filters XZ, interpolate Y here.
+// Twelve slices per row. Hardware filters XZ, interpolate Y here.
 vec3 bakedSlice(vec2 xz, float y) {
     vec2 tile = vec2(mod(y, 12.0), floor(y / 12.0));
-    return textureLod(BakedLightSampler, (tile + xz / 96.0) / vec2(12.0, 8.0), 0.0).rgb;
+    return textureLod(BakedLightSampler, (tile + xz / BakedSize.xz) / vec2(12.0, BakedSize.y / 12.0), 0.0).rgb;
 }
 
 vec3 bakedAt(vec3 relative) {
     vec3 p = BakedEye + relative;
-    if (any(lessThan(p, vec3(0.5))) || any(greaterThan(p, vec3(95.5)))) return vec3(0.0);
+    if (any(lessThan(p, vec3(0.5))) || any(greaterThan(p, BakedSize - 0.5))) return vec3(0.0);
     float y = floor(p.y - 0.5);
-    return mix(bakedSlice(p.xz, y), bakedSlice(p.xz, min(95.0, y + 1.0)), fract(p.y - 0.5));
+    return mix(bakedSlice(p.xz, y), bakedSlice(p.xz, min(BakedSize.y - 1.0, y + 1.0)), fract(p.y - 0.5));
 }
 
 // w packs the row size (low 3 bits) and up to three touching emitter slot references.
