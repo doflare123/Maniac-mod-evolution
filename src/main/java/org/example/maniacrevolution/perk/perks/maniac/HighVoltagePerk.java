@@ -105,7 +105,7 @@ public class HighVoltagePerk extends Perk {
         boolean managerInitialized = HackManager.isInitialized();
         float pointsRequired = Math.max(MIN_PROGRESS_DENOMINATOR, HackConfig.HACK_POINTS_REQUIRED);
 
-        for (BlockPos computerPos : ComputerBlockEntity.getTrackedPositionsSnapshot()) {
+        for (BlockPos computerPos : ComputerBlockEntity.getTrackedPositionsSnapshot(level)) {
             if (Math.abs(computerPos.getY() - playerPos.getY()) > VERTICAL_RANGE_BLOCKS) {
                 continue;
             }

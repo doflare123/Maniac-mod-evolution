@@ -204,7 +204,7 @@ public final class ColorRouletteManager {
         HackManager hacks = HackManager.get();
         Set<Integer> seenIds = new HashSet<>();
         List<ComputerTarget> targets = new ArrayList<>();
-        for (BlockPos pos : ComputerBlockEntity.getTrackedPositionsSnapshot()) {
+        for (BlockPos pos : ComputerBlockEntity.getTrackedPositionsSnapshot(level)) {
             if (!(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) continue;
             int id = computer.getComputerId();
             if (!seenIds.add(id) || hacks.isHacked(id)) continue;

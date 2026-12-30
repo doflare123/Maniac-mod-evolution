@@ -10,6 +10,7 @@ import zlib
 from pathlib import Path
 
 import nbtlib as n
+import numpy as np
 
 # Preserve Java modified UTF-8 bytes (including surrogate pairs) during NBT round trips.
 def read_string(stream, byteorder="big"):
@@ -31,11 +32,67 @@ ARENAS = {
     2: ("polis", -36, -24, -4, 6, 6, 19),
     3: ("castle", -21, -11, -15, -7, -4, 19),
     4: ("pizzeria", -36, -28, -10, 2, -4, 5),
-    5: ("fort", -22, -7, 4, 17, -4, 5),
+    5: ("fort", -21, -7, 4, 17, -4, 5),
 }
+
+# Inclusive block bounds for the hub, connected rooms, class halls and wiring.
+LOBBY = (
+    (-414, 36, -41, -348, 58, 21),
+    (-399, 36, -94, -359, 57, -40),
+    (-432, 39, -94, -397, 59, -51),
+    (-432, 40, 20, -413, 72, 47),
+    (-390, 39, -1, -359, 73, 51),
+    (-345, 40, 23, -330, 54, 67),
+    (-393, 40, -106, -337, 50, -96),
+    (-393, 40, -95, -300, 54, -57),
+    (-356, 40, -27, -320, 51, 10),
+    (-316, 41, -51, -305, 55, -10),
+    (-304, 48, -51, -289, 55, -10),
+    (-288, 49, -77, -279, 64, -26),
+    (-307, 41, 36, -305, 46, 41),
+)
+
+
+def in_lobby(x, y, z):
+    return any(a <= x <= d and b <= y <= e and c <= z <= f for a,b,c,d,e,f in LOBBY)
+
+
+def trim_lobby(section, x, z):
+    """Mask a 16³ section without changing the properties of retained blocks."""
+    y = int(section["Y"]) * 16
+    mask = np.zeros((16, 16, 16), dtype=bool)
+    for a,b,c,d,e,f in LOBBY:
+        if a > x+15 or b > y+15 or c > z+15 or d < x or e < y or f < z:
+            continue
+        mask[max(0,b-y):e-y+1, max(0,c-z):f-z+1, max(0,a-x):d-x+1] = True
+    if not mask.any():
+        return False
+    states = section["block_states"]
+    palette = states["palette"]
+    bits = max(4, (len(palette)-1).bit_length())
+    indices = np.zeros(4096, dtype=np.uint64)
+    if len(palette) > 1:
+        shifts = np.arange(64//bits, dtype=np.uint64) * bits
+        words = np.asarray(states["data"], dtype=np.uint64)
+        indices = ((words[:,None] >> shifts) & ((1<<bits)-1)).ravel()[:4096]
+    air = next((k for k,p in enumerate(palette) if p["Name"] == "minecraft:air"), len(palette))
+    if air == len(palette):
+        palette.append(n.Compound({"Name": n.String("minecraft:air")}))
+    indices[~mask.ravel()] = air
+    if np.all(indices == air):
+        return False
+    bits = max(4, (len(palette)-1).bit_length())
+    per_word = 64//bits
+    padded = np.pad(indices, (0, -4096 % per_word)).reshape(-1, per_word)
+    packed = np.bitwise_or.reduce(padded << (np.arange(per_word, dtype=np.uint64)*bits), axis=1)
+    states["data"] = n.LongArray(packed.view(np.int64))
+    return True
 
 
 def owner(x, y, z):
+    # The rear wall of the maniac hall extends three blocks into chunk Z=4.
+    if x == -21 and z == 4:
+        return 0
     # Lobby timer, hack counters and reset circuitry at Y=52.
     if -19 <= x <= -18 and -3 <= z <= -1 and y >= 3:
         return 0
@@ -68,17 +125,22 @@ def split_chunk(tag, kind, x, z, i):
 
     if kind == "entities":
         entities = tag["Entities"]
-        entities[:] = [e for e in entities if keep(e["Pos"][1] // 16)]
+        entities[:] = [e for e in entities if keep(e["Pos"][1] // 16)
+                       and (i or in_lobby(*(v//1 for v in e["Pos"])))]
         return bool(entities)
     if kind == "poi":
         sections = tag["Sections"]
         for key in list(sections):
-            if not keep(key):
+            records = sections[key]["Records"]
+            if not i:
+                records[:] = [r for r in records if in_lobby(*r["pos"])]
+            if not keep(key) or not records:
                 del sections[key]
         return bool(sections)
 
     sections = tag["sections"]
-    sections[:] = [s for s in sections if keep(s["Y"]) and "block_states" in s]
+    sections[:] = [s for s in sections if keep(s["Y"]) and "block_states" in s
+                   and (i or trim_lobby(s, x*16, z*16))]
     if not sections:
         return False
     for s in sections:
@@ -88,13 +150,16 @@ def split_chunk(tag, kind, x, z, i):
         tag.pop(key, None)
     for key in ("block_entities", "block_ticks", "fluid_ticks"):
         entries = tag.get(key, [])
-        entries[:] = [e for e in entries if keep(e["y"] // 16)]
+        entries[:] = [e for e in entries if keep(e["y"] // 16)
+                      and (i or in_lobby(e["x"], e["y"], e["z"]))]
     for e in tag.get("block_entities", []):
         if "Command" in e:
             e["Command"] = n.String(route(e["Command"], i))
     for j, entries in enumerate(tag.get("PostProcessing", [])):
-        if not keep(j + int(tag["yPos"])):
+        if not i or not keep(j + int(tag["yPos"])):
             entries.clear()
+    if not i:
+        tag["structures"] = n.Compound({"starts": n.Compound(), "References": n.Compound()})
     return True
 
 
@@ -121,8 +186,9 @@ def split_region(path, dest):
         size = int.from_bytes(raw[offset:offset+4], "big")
         record = raw[offset:offset+4+size]
         ids = {owner(x, y, z) for y in range(-4, 20)}
-        if ids == {0} and not (-27 <= x <= -18 and -8 <= z <= 3):
-            append_chunk(outputs[0], raw, index, record)
+        if 0 in ids and not (-28 <= x <= -18 and -7 <= z <= 4):
+            ids.remove(0)
+        if not ids:
             continue
         if record[4] != 2:
             raise ValueError(f"Unexpected compression at {path} {x} {z}")
@@ -146,7 +212,11 @@ def split_region(path, dest):
 def update_save(dest):
     level = n.load(dest / "level.dat")
     data = level["Data"]
-    data["LevelName"] = n.String("Maniac Revolution - Dimensions")
+    data["LevelName"] = n.String("Maniac Revolution - Void Lobby")
+    overworld = data["WorldGenSettings"]["dimensions"]["minecraft:overworld"]
+    overworld["generator"] = n.parse_nbt(
+        '{type:"minecraft:flat",settings:{biome:"minecraft:the_void",features:0b,lakes:0b,'
+        'layers:[{block:"minecraft:air",height:1}],structure_overrides:[]}}')
     if "file/maniacpack" not in data["DataPacks"]["Enabled"]:
         raise ValueError("Expected enabled maniacpack")
     def lobby(player):
@@ -204,18 +274,40 @@ def install_pack(source_data, data):
     write("game/teleport_players", teleports + [
         line.replace(" run tp ", " run spawnpoint ") for line in teleports if " run tp " in line])
     play = read("game/play_game").splitlines()
-    play.insert(0, "maniacrev computer reset all")
+    # Both /maniacrev start and /maniacrev timer start start the countdown.
+    # Run neither until a later server tick confirms the complete roster.
+    play.remove("maniacrev timer start")
+    play.remove("maniacrev phase 1")
+    play.remove("scoreboard players set playing game 1")
     for folder, number in (("mansion", 1), ("fnaf", 4)):
         cmd = f"function maniac:{folder}/{folder}_skulkclear"
         play[play.index(cmd)] = f"execute if score Game map matches {number} run {cmd}"
-    write("arenas/begin", ["scoreboard players set #pending game 0"] + play)
+    split = play.index("function maniac:game/teleport_players") + 1
+    write("arenas/begin", [
+        "scoreboard players set #pending game 2",
+        "scoreboard players set #wait game 0",
+        "maniacrev timer stop",
+        "tag @a remove mr_joining",
+        "tag @a[team=survivors] add mr_joining",
+        "tag @a[team=maniac] add mr_joining",
+        "scoreboard players set #expected game 0",
+        "execute as @a[tag=mr_joining] run scoreboard players add #expected game 1"
+    ] + play[:split])
+    write("arenas/start", [
+        "scoreboard players set #pending game 0",
+        "scoreboard players set playing game 1",
+        "tag @a remove mr_joining",
+        "maniacrev phase 1"
+    ] + play[split:])
     for name in ("game/give_items", "game/game_end", "game/start_game"):
         lines = read(name).splitlines()
+        if name == "game/game_end":
+            lines.append("function maniac:arenas/release")
         write(name, ["execute in minecraft:overworld run " + line
                      if line.startswith(("spawnpoint ", "tp ", "playsound ", "execute if score Game rndClass"))
                      else line for line in lines])
 
-    release, prepare, check = [], [], []
+    release, prepare, check, arrivals = [], [], [], []
     for i, (name, left, right, back, front, _, _) in ARENAS.items():
         (dimensions / (name + ".json")).write_text(
             json.dumps(definition, indent=2) + "\n", encoding="utf8")
@@ -223,6 +315,10 @@ def install_pack(source_data, data):
         release.append(f"execute if score #arena game matches {i} in {dimension(i)} run forceload remove {area}")
         prepare.append(f"execute if score Game map matches {i} in {dimension(i)} run forceload add {area}")
         check.append(f"execute if score #arena game matches {i} in {dimension(i)} run function maniac:arenas/check_{name}")
+        arrivals.extend([
+            f"execute if score #arena game matches {i} as @a[tag=mr_joining] at @s if dimension {dimension(i)} run scoreboard players add #arrived game 1",
+            f"execute if score #arena game matches {i} if score #expected game matches 1.. if score #arrived game = #expected game in {dimension(i)} run function maniac:arenas/start"
+        ])
         # Entity/marker placement must wait until all arena chunks are available.
         ready = ["scoreboard players set #ready game 1"]
         for x in range(left, right+1):
@@ -231,7 +327,10 @@ def install_pack(source_data, data):
         ready.append("execute if score #ready game matches 1 run function maniac:arenas/begin")
         write("arenas/check_" + name, ready)
 
-    write("arenas/release", release + ["scoreboard players set #arena game 0",
+    write("arenas/arrivals", ["scoreboard players set #arrived game 0"] + arrivals + [
+        "scoreboard players add #wait game 1",
+        "execute if score #pending game matches 2 if score #wait game matches 600.. run function maniac:arenas/timeout"])
+    write("arenas/release", release + ["tag @a remove mr_joining", "scoreboard players set #arena game 0",
                                        "scoreboard players set #pending game 0"])
     write("arenas/prepare", ["function maniac:arenas/release"] + prepare + [
         "scoreboard players operation #arena game = Game map"])
@@ -239,7 +338,7 @@ def install_pack(source_data, data):
         "scoreboard players add #wait game 1",
         "execute if score #pending game matches 1 if score #wait game matches 600.. run function maniac:arenas/timeout"])
     write("arenas/timeout", [
-        'tellraw @a {"text":"Карта не загрузилась за 30 секунд. Возврат в лобби.","color":"red"}',
+        'tellraw @a {"text":"Не удалось загрузить карту или собрать игроков за 30 секунд. Возврат в лобби.","color":"red"}',
         "function maniac:game/game_end"])
     write("game/play_game", [
         "execute unless score #arena game = Game map run function maniac:arenas/prepare",
@@ -248,21 +347,29 @@ def install_pack(source_data, data):
     write("tick", [
         "execute if score #arena game matches 1..5 unless score Game game matches 1 run function maniac:arenas/release",
         "execute if score Game game matches 1 if score playing game matches 0 if score Game map matches 1..5 unless score #arena game = Game map run function maniac:arenas/prepare",
+        "execute if score #pending game matches 2 run function maniac:arenas/arrivals",
         "execute if score #pending game matches 1 if score #arena game = Game map run function maniac:arenas/check"
     ] + read("tick").splitlines())
-    write("game/game_end", read("game/game_end").splitlines() + ["function maniac:arenas/release"])
     write("load", read("load").splitlines() + [
         "execute unless score Game game matches 1 run function maniac:arenas/release"])
 
 
 def main(source, dest):
+    for a,b,c,d,e,f in LOBBY:
+        for x in range(a//16, d//16+1):
+            for y in range(b//16, e//16+1):
+                for z in range(c//16, f//16+1):
+                    if owner(x, y, z):
+                        raise ValueError(f"Lobby overlaps {dimension(owner(x,y,z))} at section {x,y,z}")
     if dest.exists() or dest.is_relative_to(source):
         raise ValueError("Choose a new save outside the source folder")
     if not (source / "datapacks/maniacpack/data/maniac/functions/game/play_game.mcfunction").is_file():
         raise ValueError("Expected new_world2 export")
     if (source / "dimensions/maniacrev").exists():
         raise ValueError("Already migrated")
-    shutil.copytree(source, dest, ignore=shutil.ignore_patterns("session.lock"))
+    def exclude(path, names):
+        return {"session.lock", "region", "entities", "poi"} if Path(path) == source else set()
+    shutil.copytree(source, dest, ignore=exclude)
     update_save(dest)
     install_pack(source / "datapacks/maniacpack/data", dest / "datapacks/maniacpack/data")
     for kind in ("region", "entities", "poi"):

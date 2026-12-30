@@ -134,12 +134,8 @@ public final class BudDispatcherManager {
 
     private static TreeSet<Integer> collectLoadedComputerIds(MinecraftServer server) {
         TreeSet<Integer> ids = new TreeSet<>();
-        for (BlockPos pos : ComputerBlockEntity.getTrackedPositionsSnapshot()) {
-            for (ServerLevel level : server.getAllLevels()) {
-                if (level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
-                    ids.add(computer.getComputerId());
-                }
-            }
+        for (ComputerBlockEntity computer : ComputerBlockEntity.loaded(server)) {
+            ids.add(computer.getComputerId());
         }
         return ids;
     }

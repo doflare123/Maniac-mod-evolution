@@ -27,49 +27,29 @@ import javax.annotation.Nullable;
  */
 public class ComputerBlockEntity extends BlockEntity {
 
-    // ── Статический трекер всех компьютеров (для команд сброса) ─────────────
-    private static final java.util.Set<BlockPos> TRACKED_POSITIONS =
-            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    // Only track loaded server instances. A client chunk unload must never unregister
+    // a server computer, even in singleplayer.
+    private static final java.util.Set<ComputerBlockEntity> LOADED =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    public static java.util.Set<BlockPos> getTrackedPositions() {
-        return java.util.Collections.unmodifiableSet(TRACKED_POSITIONS);
+    public static java.util.List<ComputerBlockEntity> loaded(net.minecraft.server.MinecraftServer server) {
+        return LOADED.stream().filter(be -> !be.isRemoved() && be.level instanceof ServerLevel world
+                && world.getServer() == server && HackManager.get().accepts(world)).toList();
     }
 
-    /** Безопасный снимок позиций для перебора вне синхронизированного набора. */
-    public static java.util.Set<BlockPos> getTrackedPositionsSnapshot() {
-        synchronized (TRACKED_POSITIONS) {
-            return java.util.Set.copyOf(TRACKED_POSITIONS);
-        }
+    public static java.util.Set<BlockPos> getTrackedPositionsSnapshot(ServerLevel level) {
+        return loaded(level.getServer()).stream().filter(be -> be.level == level)
+                .map(ComputerBlockEntity::getBlockPos).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     public static void resetTrackedBlockEntities(net.minecraft.server.MinecraftServer server) {
-        if (server == null) return;
-        java.util.Set<BlockPos> positions;
-        synchronized (TRACKED_POSITIONS) {
-            positions = new java.util.HashSet<>(TRACKED_POSITIONS);
-        }
-        for (BlockPos pos : positions) {
-            for (ServerLevel level : server.getAllLevels()) {
-                if (level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
-                    computer.resetProgress();
-                }
-            }
-        }
+        loaded(server).forEach(ComputerBlockEntity::resetProgress);
     }
 
     public static void syncTrackedBlockEntities(net.minecraft.server.MinecraftServer server) {
-        if (server == null) return;
-        java.util.Set<BlockPos> positions;
-        synchronized (TRACKED_POSITIONS) {
-            positions = new java.util.HashSet<>(TRACKED_POSITIONS);
-        }
-        for (BlockPos pos : positions) {
-            for (ServerLevel level : server.getAllLevels()) {
-                if (level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
-                    computer.applyHackManagerState();
-                    computer.syncToClient();
-                }
-            }
+        for (ComputerBlockEntity computer : loaded(server)) {
+            computer.applyHackManagerState();
+            computer.syncToClient();
         }
     }
 
@@ -91,24 +71,33 @@ public class ComputerBlockEntity extends BlockEntity {
 
     public ComputerBlockEntity(BlockPos pos, BlockState state) {
         super(ModHackRegistry.COMPUTER_BLOCK_ENTITY.get(), pos, state);
-        registerPosition();
     }
 
     @Override
     public void setRemoved() {
         super.setRemoved();
-        TRACKED_POSITIONS.remove(worldPosition);
+        LOADED.remove(this);
     }
 
     @Override
     public void setLevel(net.minecraft.world.level.Level level) {
         super.setLevel(level);
-        registerPosition();
         applyHackManagerState();
     }
 
-    private void registerPosition() {
-        TRACKED_POSITIONS.add(worldPosition);
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level instanceof ServerLevel) {
+            LOADED.add(this);
+            applyHackManagerState();
+        }
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        LOADED.remove(this);
+        super.onChunkUnloaded();
     }
 
     // ── Клиентский тик (анимация) ─────────────────────────────────────────────
@@ -197,12 +186,11 @@ public class ComputerBlockEntity extends BlockEntity {
         hackProgress = tag.getFloat("HackProgress");
         isHacked     = tag.getBoolean("IsHacked");
         blocked = tag.getBoolean("Blocked");
-        registerPosition();
         applyHackManagerState();
     }
 
     private void applyHackManagerState() {
-        if (level == null || level.isClientSide() || !HackManager.isInitialized()) return;
+        if (!(level instanceof ServerLevel world) || !HackManager.isInitialized() || !HackManager.get().accepts(world)) return;
 
         HackManager manager = HackManager.get();
         float pointsRequired = Math.max(0.0001f, HackConfig.HACK_POINTS_REQUIRED);
