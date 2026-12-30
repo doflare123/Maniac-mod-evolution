@@ -122,6 +122,7 @@ public class GameManager {
         score.setScore(phase);
 
         if (phase == 0) {
+            org.example.maniacrevolution.hack.HackManager.get().endRound(server);
             ColorRouletteManager.clearLobbyState(server);
             PlayerDataManager.endRound(server);
         }
@@ -221,6 +222,8 @@ public class GameManager {
         NecromancerResurrection.clearPending(server);
         org.example.maniacrevolution.techies.TechiesManager.resetMatch(server);
         org.example.maniacrevolution.engineer.EngineerManager.resetMatch(server);
+
+        org.example.maniacrevolution.hack.HackManager.get().beginRound(source.getLevel());
 
         // A new match always starts from the saved menu settings, even if a
         // datapack or a previous round left a paused countdown behind.

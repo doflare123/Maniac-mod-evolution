@@ -81,43 +81,21 @@ public class HackCommands {
     }
 
     private static int unblockAll(CommandSourceStack src) {
-        // Снимаем все блокировки
-        for (BlockPos pos : ComputerBlockEntity.getTrackedPositions()) {
-            for (ServerLevel level : src.getServer().getAllLevels()) {
-                if (level.getBlockEntity(pos) instanceof ComputerBlockEntity be) {
-                    be.setBlocked(false);
-                }
-            }
-        }
+        ComputerBlockEntity.loaded(src.getServer()).forEach(be -> be.setBlocked(false));
         src.sendSuccess(() -> Component.literal("§aВсе блокировки компьютеров сняты."), true);
         return 1;
     }
 
     private static int resetAll(CommandSourceStack src) {
         HackManager.get().resetAll(src.getServer());
-        resetAllBlockEntities(src);
-        // Снимаем флаги blocked
-        for (BlockPos pos : ComputerBlockEntity.getTrackedPositions()) {
-            for (ServerLevel level : src.getServer().getAllLevels()) {
-                if (level.getBlockEntity(pos) instanceof ComputerBlockEntity be) {
-                    be.setBlocked(false);
-                }
-            }
-        }
         src.sendSuccess(() -> Component.literal("§aВсе компьютеры сброшены."), true);
         return 1;
     }
 
     private static int resetById(CommandSourceStack src, int id) {
         HackManager.get().resetById(src.getServer(), id);
-        // Сбрасываем BlockEntity с этим id
-        for (BlockPos pos : ComputerBlockEntity.getTrackedPositions()) {
-            for (ServerLevel level : src.getServer().getAllLevels()) {
-                if (level.getBlockEntity(pos) instanceof ComputerBlockEntity computer
-                        && computer.getComputerId() == id) {
-                    computer.resetProgress();
-                }
-            }
+        for (ComputerBlockEntity computer : ComputerBlockEntity.loaded(src.getServer())) {
+            if (computer.getComputerId() == id) computer.resetProgress();
         }
         src.sendSuccess(() -> Component.literal(
                 "§aКомпьютеры #" + id + " сброшены."), true);
@@ -167,12 +145,6 @@ public class HackCommands {
     }
 
     private static void resetAllBlockEntities(CommandSourceStack src) {
-        for (BlockPos pos : ComputerBlockEntity.getTrackedPositions()) {
-            for (ServerLevel level : src.getServer().getAllLevels()) {
-                if (level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
-                    computer.resetProgress();
-                }
-            }
-        }
+        ComputerBlockEntity.resetTrackedBlockEntities(src.getServer());
     }
 }

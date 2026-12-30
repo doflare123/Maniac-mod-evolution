@@ -28,6 +28,7 @@ import java.util.*;
 public class HackSession {
 
     final ServerPlayer hacker;
+    final ServerLevel origin;
     final BlockPos pos;
     final int computerId;
     float currentPoints;
@@ -44,6 +45,7 @@ public class HackSession {
 
     HackSession(ServerPlayer hacker, BlockPos pos, int computerId, float startPoints) {
         this.hacker = hacker;
+        this.origin = hacker.serverLevel();
         this.pos = pos;
         this.computerId = computerId;
         this.currentPoints = startPoints;
@@ -57,7 +59,7 @@ public class HackSession {
     public List<ServerPlayer> getAllParticipants() {
         List<ServerPlayer> result = new ArrayList<>();
         result.add(hacker);
-        result.addAll(getSupporters((ServerLevel) hacker.level()));
+        if (hacker.serverLevel() == origin) result.addAll(getSupporters(origin));
         return result;
     }
 
@@ -73,7 +75,7 @@ public class HackSession {
 
         ServerLevel level = (ServerLevel) hacker.level();
 
-        if (!hacker.isAlive() || hacker.hasDisconnected() || DownedCapability.isDowned(hacker)) {
+        if (level != origin || !level.hasChunkAt(pos) || !hacker.isAlive() || hacker.hasDisconnected() || DownedCapability.isDowned(hacker)) {
             cancel();
             return false;
         }

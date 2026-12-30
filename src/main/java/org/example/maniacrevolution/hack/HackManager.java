@@ -48,6 +48,24 @@ public class HackManager {
      */
     private final Map<BlockPos, HackSession> activeSessions = new ConcurrentHashMap<>();
 
+    // IDs are shared within one match. Only the selected arena participates.
+    private net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> arena;
+
+    public void beginRound(ServerLevel level) {
+        arena = level.dimension();
+        resetAll(level.getServer());
+    }
+
+    public void endRound(MinecraftServer server) {
+        if (arena == null) return;
+        resetAll(server);
+        arena = null;
+    }
+
+    boolean accepts(ServerLevel level) {
+        return arena == null || arena.equals(level.dimension());
+    }
+
     private HackManager() {}
 
     public static HackManager get() {
@@ -124,13 +142,8 @@ public class HackManager {
 
     private void setBlockedFlag(int computerId, boolean blocked, net.minecraft.server.MinecraftServer server) {
         if (server == null) return;
-        for (BlockPos pos : ComputerBlockEntity.getTrackedPositions()) {
-            for (var level : server.getAllLevels()) {
-                if (level.getBlockEntity(pos) instanceof ComputerBlockEntity be
-                        && be.getComputerId() == computerId) {
-                    be.setBlocked(blocked);
-                }
-            }
+        for (ComputerBlockEntity be : ComputerBlockEntity.loaded(server)) {
+            if (be.getComputerId() == computerId) be.setBlocked(blocked);
         }
     }
 
@@ -141,37 +154,35 @@ public class HackManager {
     public boolean rollbackComputer(ServerPlayer player, BlockPos pos, float rollbackPercent) {
         if (player.getServer() == null) return false;
 
-        for (var level : player.getServer().getAllLevels()) {
-            if (!(level.getBlockEntity(pos) instanceof ComputerBlockEntity be)) continue;
+        if (!accepts(player.serverLevel()) || !player.serverLevel().hasChunkAt(pos)
+                || !(player.serverLevel().getBlockEntity(pos) instanceof ComputerBlockEntity be)) return false;
 
-            int computerId = be.getComputerId();
-            if (Boolean.TRUE.equals(hackedComputers.get(computerId))) return false;
+        int computerId = be.getComputerId();
+        if (Boolean.TRUE.equals(hackedComputers.get(computerId))) return false;
 
-            float current = hackProgress.getOrDefault(computerId, 0f);
-            if (current <= 0f) return false;
+        float current = hackProgress.getOrDefault(computerId, 0f);
+        if (current <= 0f) return false;
 
-            float rollback = HackConfig.HACK_POINTS_REQUIRED * rollbackPercent;
-            float newProgress = Math.max(0f, current - rollback);
-            org.example.maniacrevolution.engineer.EngineerManager.observeProgress(computerId, current);
-            hackProgress.put(computerId, newProgress);
+        float rollback = HackConfig.HACK_POINTS_REQUIRED * rollbackPercent;
+        float newProgress = Math.max(0f, current - rollback);
+        org.example.maniacrevolution.engineer.EngineerManager.observeProgress(computerId, current);
+        hackProgress.put(computerId, newProgress);
 
-            for (HackSession session : activeSessions.values()) {
-                if (session.computerId == computerId) {
-                    session.currentPoints = newProgress;
-                    break;
-                }
+        for (HackSession session : activeSessions.values()) {
+            if (session.computerId == computerId) {
+                session.currentPoints = newProgress;
+                break;
             }
-
-            be.setHackProgress(newProgress / HackConfig.HACK_POINTS_REQUIRED);
-            be.setChanged();
-            return true;
         }
-        return false;
+
+        be.setHackProgress(newProgress / HackConfig.HACK_POINTS_REQUIRED);
+        be.setChanged();
+        return true;
     }
 
     /** Adds progress without attributing it to a player's SberSprout contribution. */
     public boolean addColorCardProgress(ServerPlayer player, BlockPos pos, float addPercent) {
-        if (player.getServer() == null
+        if (player.getServer() == null || !accepts(player.serverLevel())
                 || !(player.serverLevel().getBlockEntity(pos) instanceof ComputerBlockEntity computer)
                 || isHacked(computer.getComputerId()) || isBlocked(computer.getComputerId())) {
             return false;
@@ -200,7 +211,7 @@ public class HackManager {
     /** Stops every active repair session, then removes progress. */
     public boolean rollbackColorCardProgress(ServerPlayer player, BlockPos pos,
                                              float rollbackPercent) {
-        if (player.getServer() == null
+        if (player.getServer() == null || !accepts(player.serverLevel())
                 || !(player.serverLevel().getBlockEntity(pos) instanceof ComputerBlockEntity computer)
                 || isHacked(computer.getComputerId())) {
             return false;
@@ -231,14 +242,11 @@ public class HackManager {
 
     private void updateComputerDisplays(MinecraftServer server, int computerId,
                                         float points, boolean hacked) {
-        for (ServerLevel level : server.getAllLevels()) {
-            for (BlockPos tracked : ComputerBlockEntity.getTrackedPositionsSnapshot()) {
-                if (level.getBlockEntity(tracked) instanceof ComputerBlockEntity computer
-                        && computer.getComputerId() == computerId) {
-                    computer.setHackProgress(points / HackConfig.HACK_POINTS_REQUIRED);
-                    computer.setHacked(hacked);
-                    computer.setChanged();
-                }
+        for (ComputerBlockEntity computer : ComputerBlockEntity.loaded(server)) {
+            if (computer.getComputerId() == computerId) {
+                computer.setHackProgress(points / HackConfig.HACK_POINTS_REQUIRED);
+                computer.setHacked(hacked);
+                computer.setChanged();
             }
         }
     }
@@ -280,7 +288,7 @@ public class HackManager {
         BlockPos nearest = null;
         double nearestDist = Double.MAX_VALUE;
 
-        for (BlockPos pos : ComputerBlockEntity.getTrackedPositions()) {
+        for (BlockPos pos : ComputerBlockEntity.getTrackedPositionsSnapshot(player.serverLevel())) {
             double dist = player.blockPosition().distSqr(pos);
             if (dist < nearestDist) {
                 nearestDist = dist;
@@ -297,7 +305,7 @@ public class HackManager {
      * Если сессии нет — создаём. Если уже взломан — ничего.
      */
     public void onPlayerActivate(ServerPlayer player, BlockPos pos, int computerId) {
-        if (DownedCapability.isDowned(player)) return;
+        if (!accepts(player.serverLevel()) || DownedCapability.isDowned(player)) return;
         if (org.example.maniacrevolution.engineer.EngineerManager.busy(player)) return;
         if (org.example.maniacrevolution.techies.TechiesManager.placing(player)) {
             player.displayClientMessage(net.minecraft.network.chat.Component.literal("Сначала завершите установку мины"), true);
@@ -504,7 +512,7 @@ public class HackManager {
 
     public HackSession getOrStartSessionForSprout(ServerPlayer player, BlockPos pos,
                                                    int computerId) {
-        if (DownedCapability.isDowned(player)) return null;
+        if (!accepts(player.serverLevel()) || DownedCapability.isDowned(player)) return null;
         HackSession session = activeSessions.get(pos);
         if (session == null) {
             onPlayerActivate(player, pos, computerId);
@@ -517,14 +525,14 @@ public class HackManager {
     public float addSproutProgress(ServerPlayer player, UUID sessionId,
                                    float requestedPoints) {
         HackSession session = getSession(sessionId);
-        if (session == null || !(player.level() instanceof ServerLevel level)) return 0.0F;
+        if (session == null || !(player.level() instanceof ServerLevel level) || session.origin != level) return 0.0F;
         return session.addSproutPoints(level, requestedPoints);
     }
 
     public float removeSproutProgress(ServerPlayer player, UUID sessionId,
                                       float requestedPoints) {
         HackSession session = getSession(sessionId);
-        if (session == null || !(player.level() instanceof ServerLevel level)) return 0.0F;
+        if (session == null || !(player.level() instanceof ServerLevel level) || session.origin != level) return 0.0F;
         return session.removeSproutPoints(level, requestedPoints);
     }
 
@@ -539,10 +547,11 @@ public class HackManager {
 
     // ── Утилиты ───────────────────────────────────────────────────────────────
 
-    static void executeCommand(MinecraftServer server, String cmd) {
+    private void executeCommand(MinecraftServer server, String cmd) {
         try {
-            server.getCommands().performPrefixedCommand(
-                    server.createCommandSourceStack(), cmd);
+            ServerLevel level = arena == null ? server.overworld() : server.getLevel(arena);
+            if (level != null) server.getCommands().performPrefixedCommand(
+                    server.createCommandSourceStack().withLevel(level), cmd);
         } catch (Exception e) {
             Maniacrev.LOGGER.warn("[HackManager] Command error: {} -> {}", cmd, e.getMessage());
         }

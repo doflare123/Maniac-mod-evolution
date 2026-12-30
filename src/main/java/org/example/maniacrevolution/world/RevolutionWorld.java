@@ -1,0 +1,111 @@
+package org.example.maniacrevolution.world;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
+import net.minecraftforge.event.server.ServerStartingEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.example.maniacrevolution.Maniacrev;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipInputStream;
+
+/** Seed a new Revolution preset before the server opens any region files. */
+@Mod.EventBusSubscriber(modid = Maniacrev.MODID)
+public final class RevolutionWorld {
+    private static final List<String> ARENAS = List.of("mansion", "polis", "castle", "pizzeria", "fort");
+    private static final String PACK = "file/maniacpack";
+    private static final String MARKER = "data/maniacrev_revolution_v1";
+    private static final String JOINED = "maniacrevLobbyVisited";
+    private static final BlockPos SPAWN = new BlockPos(-379, 43, -19);
+
+    private RevolutionWorld() {}
+
+    @SubscribeEvent
+    public static void beforeLevels(ServerAboutToStartEvent event) {
+        MinecraftServer server = event.getServer();
+        var data = server.getWorldData().overworldData();
+        if (data.isInitialized()) return;
+        // The preset name is not saved by vanilla. Its five stems exist only in this preset.
+        var stems = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM);
+        for (String id : ARENAS) {
+            if (!stems.containsKey(new ResourceLocation(Maniacrev.MODID, id))) return;
+        }
+        Path root = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+        if (Files.exists(root.resolve(MARKER))) return;
+        try {
+            install(root);
+            Files.writeString(root.resolve(MARKER), "1", StandardOpenOption.CREATE_NEW);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot initialize the Maniac Revolution world at " + root, e);
+        }
+        // Skip the vanilla spawn search: the roof and the void are both unsafe.
+        data.setSpawn(SPAWN, 0.0F);
+        data.setInitialized(true);
+        data.setDayTime(13000L);
+        GameRules rules = server.getWorldData().getGameRules();
+        rules.getRule(GameRules.RULE_SPAWN_RADIUS).set(0, null);
+        rules.getRule(GameRules.RULE_DO_IMMEDIATE_RESPAWN).set(true, null);
+        rules.getRule(GameRules.RULE_KEEPINVENTORY).set(true, null);
+        for (var key : List.of(GameRules.RULE_DAYLIGHT, GameRules.RULE_WEATHER_CYCLE,
+                GameRules.RULE_DOMOBSPAWNING, GameRules.RULE_DOMOBLOOT, GameRules.RULE_DOFIRETICK,
+                GameRules.RULE_MOBGRIEFING, GameRules.RULE_DOBLOCKDROPS, GameRules.RULE_COMMANDBLOCKOUTPUT)) {
+            rules.getRule(key).set(false, null);
+        }
+    }
+
+    static void install(Path root) throws IOException {
+        var stream = RevolutionWorld.class.getResourceAsStream("/maniacrev/world.zip");
+        if (stream == null) throw new IOException("Missing world template");
+        try (ZipInputStream zip = new ZipInputStream(stream)) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                Path target = root.resolve(entry.getName()).normalize();
+                if (!target.startsWith(root) || entry.isDirectory()) throw new IOException(entry.getName());
+                Files.createDirectories(target.getParent());
+                Files.copy(zip, target);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void enablePack(ServerStartingEvent event) {
+        MinecraftServer server = event.getServer();
+        if (!Files.isRegularFile(server.getWorldPath(LevelResource.ROOT).resolve(MARKER))) return;
+        // Initial resource discovery preceded creation of the world's datapacks folder.
+        var packs = server.getPackRepository();
+        if (packs.getSelectedIds().contains(PACK)
+                || server.getWorldData().getDataConfiguration().dataPacks().getDisabled().contains(PACK)) return;
+        var selected = new ArrayList<>(packs.getSelectedIds());
+        packs.reload();
+        if (!packs.isAvailable(PACK)) throw new IllegalStateException("Missing Maniac Revolution datapack");
+        selected.add(PACK);
+        server.reloadResources(selected).join();
+        Maniacrev.LOGGER.info("Maniac Revolution lobby and five arenas initialized");
+    }
+
+    @SubscribeEvent
+    public static void firstJoin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        MinecraftServer server = player.server;
+        if (!Files.isRegularFile(server.getWorldPath(LevelResource.ROOT).resolve(MARKER))) return;
+        var persisted = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
+        if (persisted.getBoolean(JOINED)) return;
+        player.teleportTo(server.overworld(), SPAWN.getX() + 0.5, SPAWN.getY(), SPAWN.getZ() + 0.5, 0, 0);
+        persisted.putBoolean(JOINED, true);
+        player.getPersistentData().put(Player.PERSISTED_NBT_TAG, persisted);
+    }
+}
