@@ -87,6 +87,8 @@ public class HackSession {
             return false;
         }
 
+        level.playSound(null, pos, net.minecraft.sounds.SoundEvents.STONE_BUTTON_CLICK_ON,
+                net.minecraft.sounds.SoundSource.BLOCKS, 0.18F, 1.6F);
         List<ServerPlayer> supporters = getSupporters(level);
 
         // Новые саппортеры — сразу даём им QTE

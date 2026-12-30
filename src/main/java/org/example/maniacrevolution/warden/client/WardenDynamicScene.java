@@ -7,6 +7,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import org.example.maniacrevolution.hack.ComputerBlockEntity;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,8 +18,10 @@ final class WardenDynamicScene {
     WardenDynamicScene() { this(org.example.maniacrevolution.warden.WardenMatchRules.VISION_RANGE); }
     WardenDynamicScene(double range) { this.range = range; }
     private List<WardenSurfaceCache.Face> blocks = List.of(), creatures = List.of();
-    record CreatureMesh(List<WardenSurfaceCache.Face> faces, WardenVisionClassification.CreatureTint tint) {}
+    record CreatureMesh(LivingEntity entity, List<WardenSurfaceCache.Face> faces, WardenVisionClassification.CreatureTint tint) {}
     private List<CreatureMesh> creatureMeshes = List.of();
+    private final List<ComputerBlockEntity> monitors = new ArrayList<>();
+    List<ComputerBlockEntity> monitors() { return monitors; }
     private boolean capturing, limited;
     private boolean reportedFailure;
     private long lastCapture = Long.MIN_VALUE, revision;
@@ -29,7 +32,7 @@ final class WardenDynamicScene {
     List<WardenSurfaceCache.Face> creatures() { return creatures; }
     List<CreatureMesh> creatureMeshes() { return creatureMeshes; }
     long revision() { return revision; }
-    void clear() { blocks = creatures = List.of(); creatureMeshes = List.of(); limited = false; lastCapture = Long.MIN_VALUE; revision++; }
+    void clear() { monitors.clear(); blocks = creatures = List.of(); creatureMeshes = List.of(); limited = false; lastCapture = Long.MIN_VALUE; revision++; }
 
     void capture(Minecraft mc, WardenSurfaceCache surfaces, float partialTick) {
         long now = System.nanoTime();
@@ -50,6 +53,7 @@ final class WardenDynamicScene {
                 var entity = mc.level.getBlockEntity(pos);
                 if (entity == null) continue;
                 if (++count > 128) { limited = true; break; }
+                if (entity instanceof ComputerBlockEntity computer) monitors.add(computer);
                 var mesh = new WardenMeshCapture(WardenVisionClassification.isInteractive(
                         entity.getBlockState(), mc.level, pos), 0.25, 512, 8192);
                 var pose = new PoseStack();
@@ -91,7 +95,7 @@ final class WardenDynamicScene {
                 catch (RuntimeException failure) { reportFailure(failure); continue; }
                 var faces = mesh.faces();
                 creatureFaces.addAll(faces);
-                colouredCreatures.add(new CreatureMesh(faces, tint));
+                colouredCreatures.add(new CreatureMesh(living, faces, tint));
                 pointCount += mesh.pointCount();
                 if (mesh.limited()) limited = true;
                 if (creatureFaces.size() > 6000 || pointCount > 60000) { limited = true; break; }

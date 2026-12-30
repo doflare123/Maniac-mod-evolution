@@ -681,9 +681,9 @@ public class CharactersPage extends GuidePage {
         }
 
         // Особенности
-        if (!selectedCharacter.getFeatures().isEmpty()) {
+        if (!selectedCharacter.getCardFeatures().isEmpty()) {
             calculatedY += 12; // Заголовок
-            for (CharacterClass.Feature feature : selectedCharacter.getFeatures()) {
+            for (CharacterClass.Feature feature : selectedCharacter.getCardFeatures()) {
                 calculatedY += 11; // Название
                 calculatedY += wrapText(feature.getDescription(), maxWidth - 30).size() * 11 + 5;
             }
@@ -760,11 +760,11 @@ public class CharactersPage extends GuidePage {
         }
 
         // Особенности
-        if (!selectedCharacter.getFeatures().isEmpty()) {
+        if (!selectedCharacter.getCardFeatures().isEmpty()) {
             gui.drawString(font, tr("guide.maniacrev.characters.features"), guiLeft + 15, y, 0xFFFFFF, false);
             y += 12;
 
-            for (CharacterClass.Feature feature : selectedCharacter.getFeatures()) {
+            for (CharacterClass.Feature feature : selectedCharacter.getCardFeatures()) {
                 gui.drawString(font, "§6● " + feature.getName(), guiLeft + 20, y, 0xFFFFFF, false);
                 y += 11;
 
@@ -922,9 +922,9 @@ public class CharactersPage extends GuidePage {
             }
             h += 10;
         }
-        if (!character.getFeatures().isEmpty()) {
+        if (!character.getCardFeatures().isEmpty()) {
             h += 12;
-            for (CharacterClass.Feature f : character.getFeatures()) {
+            for (CharacterClass.Feature f : character.getCardFeatures()) {
                 h += 11;
                 h += wrapText(f.getDescription(), maxWidth - 30).size() * 11 + 5;
             }

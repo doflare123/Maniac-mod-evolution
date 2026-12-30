@@ -193,7 +193,10 @@ public final class WardenNoiseManager {
         Vec3 center = new Vec3(session.getPos().getX() + 0.5, session.getPos().getY() + (hacker ? 0 : 1), session.getPos().getZ() + 0.5);
         double radius = hacker ? HackConfig.HACKER_RADIUS : HackConfig.SUPPORT_RADIUS;
         if (player.position().distanceToSqr(center) > radius * radius) return;
-        action(player, Vec3.atCenterOf(session.getPos()), WardenNoise.Kind.QTE, 1);
+        if (!THROTTLE.allow(player.getUUID(), WardenNoise.Kind.QTE, player.level().getGameTime())) return;
+        // The participant already hears the local QTE feedback. The world sound drives echolocation.
+        player.serverLevel().playSound(player, session.getPos(),
+                org.example.maniacrevolution.sound.ModSounds.QTE_FAIL.get(), net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
     }
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void sound(PlayLevelSoundEvent event) {

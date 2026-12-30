@@ -97,7 +97,8 @@ public final class Scp173GameplayClient {
     public static void attack(InputEvent.InteractionKeyMappingTriggered e) {
         var mc = Minecraft.getInstance();
         if (!statue() || mc.screen != null || e.isCanceled() || !e.isAttack()
-                || mc.hitResult != null && mc.hitResult.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) return;
+                || mc.hitResult != null && mc.hitResult.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
+                && Scp173CombatGeometry.target(mc.player) == null) return;
         e.setCanceled(true); e.setSwingHand(false);
         if (!state.held() && state.melee() <= age()) {
             mc.getConnection().send(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Rot(
@@ -167,17 +168,11 @@ public final class Scp173GameplayClient {
         boolean ready = state.tension() >= Scp173AbilityState.TENSION_TICKS;
         int tensionColor = ready ? 0xFFFFBE73 : 0xFFBB694E;
         int tensionWidth = (int) (120 * HUD.tension(tick) / Scp173AbilityState.TENSION_TICKS);
-        int momentumWidth = (int) (120 * HUD.momentum(tick) / Scp173AbilityState.MOMENTUM_TICKS);
-        int speedBonus = (int) Math.round(50 * HUD.momentum(tick) / Scp173AbilityState.MOMENTUM_TICKS);
-        g.fill(center - 67, 24, center + 67, 59, 0xD016171A);
+        g.fill(center - 67, 24, center + 67, 47, 0xD016171A);
         g.drawCenteredString(font, Component.translatable("hud.maniacrev.scp173.tension",
                 TENSION_BUTTON.getDisplayName()), center, 28, tensionColor);
         g.fill(center - 60, 39, center + 60, 43, 0xFF333338);
         g.fill(center - 60, 39, center - 60 + tensionWidth, 43, tensionColor);
-        g.drawCenteredString(font, Component.translatable("hud.maniacrev.scp173.momentum", speedBonus),
-                center, 46, 0xFFE6D8B8);
-        g.fill(center - 60, 55, center + 60, 57, 0xFF333338);
-        g.fill(center - 60, 55, center - 60 + momentumWidth, 57, 0xFFD0C2A2);
     }
     private static float closure(float partial) {
         return survivor() ? org.example.maniacrevolution.scp173.Scp173Presentation.blinkClosure(

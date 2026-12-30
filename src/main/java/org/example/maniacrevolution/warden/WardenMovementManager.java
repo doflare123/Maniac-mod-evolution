@@ -16,6 +16,7 @@ import org.example.maniacrevolution.effect.ModEffects;
 import org.example.maniacrevolution.event.PenaltySlotManager;
 import org.example.maniacrevolution.stamina.DashMovement;
 import org.example.maniacrevolution.stamina.StaminaManager;
+import org.example.maniacrevolution.stamina.StaminaProfile;
 import org.example.maniacrevolution.stamina.StaminaMovement;
 
 import java.util.UUID;
@@ -62,7 +63,7 @@ public final class WardenMovementManager {
         var wanted = boost ? ModEffects.WARDEN_BURST.get() : ModEffects.WARDEN_WEIGHT.get();
         var other = boost ? ModEffects.WARDEN_WEIGHT.get() : ModEffects.WARDEN_BURST.get();
         player.removeEffect(other);
-        int amplifier = boost ? 59 : 9;
+        int amplifier = boost ? StaminaProfile.WARDEN.sprintBonusPercent() - 1 : 9;
         var current = player.getEffect(wanted);
         if (current != null && current.isInfiniteDuration() && current.getAmplifier() == amplifier && !current.isVisible() && current.showIcon()) return;
         player.removeEffect(wanted);

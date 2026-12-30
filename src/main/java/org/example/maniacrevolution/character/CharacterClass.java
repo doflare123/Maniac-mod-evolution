@@ -54,6 +54,21 @@ public abstract class CharacterClass {
         return features;
     }
 
+    public List<Feature> getCardFeatures() {
+        var profile = type == CharacterType.MANIAC
+                ? org.example.maniacrevolution.stamina.StaminaProfile.maniac(scoreboardId)
+                : org.example.maniacrevolution.stamina.StaminaProfile.DEFAULT;
+        var card = new ArrayList<Feature>(features.size() + 1);
+        card.add(new Feature("character.maniacrev.stamina", "Выносливость", "",
+                new Object[]{seconds(profile.runSeconds()), seconds(profile.walkSeconds()), seconds(profile.standSeconds())}));
+        card.addAll(features);
+        return card;
+    }
+
+    private static String seconds(double value) {
+        return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+    }
+
     public List<Item> getItems() {
         return items;
     }

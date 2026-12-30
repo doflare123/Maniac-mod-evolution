@@ -16,12 +16,12 @@ public final class DashPerk extends Perk {
 
     @Override
     public boolean meetsActivationCondition(ServerPlayer player) {
-        return DashMovement.canStart(player) && StaminaManager.has(player, DashMovement.COST);
+        return DashMovement.canStart(player) && StaminaManager.canAffordDash(player);
     }
 
     @Override
     public Component getConditionNotMetMessage(ServerPlayer player) {
-        return Component.translatable(StaminaManager.has(player, DashMovement.COST)
+        return Component.translatable(StaminaManager.canAffordDash(player)
                 ? "message.maniacrev.dash.blocked" : "message.maniacrev.dash.stamina");
     }
 

@@ -15,7 +15,9 @@ import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.StaminaSyncPacket;
 import org.example.maniacrevolution.stats.StatsManager;
-import org.example.maniacrevolution.warden.WardenCombatManager;
+import org.example.maniacrevolution.character.CharacterType;
+import org.example.maniacrevolution.data.PlayerDataManager;
+import org.example.maniacrevolution.game.GameManager;
 import org.example.maniacrevolution.warden.WardenMovementManager;
 
 import java.util.HashMap;
@@ -30,10 +32,8 @@ public final class StaminaManager {
     private static final double STATIONARY_DISTANCE_SQR = 1.0E-6;
     private static final AttributeModifier SPRINT_SPEED = new AttributeModifier(
             UUID.fromString("08dcc550-f355-45e2-907b-aa645586132f"), "Maniac Revolution sprint speed",
-            0.15, AttributeModifier.Operation.MULTIPLY_TOTAL);
-    private static final AttributeModifier MANIAC_SPRINT_SPEED = new AttributeModifier(
-            UUID.fromString("95ba13cb-564d-4ed8-9d99-0c1c04b34d06"), "Maniac sprint speed",
-            0.32, AttributeModifier.Operation.MULTIPLY_TOTAL);
+            StaminaProfile.DEFAULT.sprintBonusPercent() / 100.0, AttributeModifier.Operation.MULTIPLY_TOTAL);
+    private static final UUID MANIAC_SPRINT_SPEED = UUID.fromString("95ba13cb-564d-4ed8-9d99-0c1c04b34d06");
     private static final Map<ServerPlayer, State> STATES = new HashMap<>();
 
     private static final class State {
@@ -55,16 +55,16 @@ public final class StaminaManager {
     }
 
     public static boolean canJump(ServerPlayer player) {
-        return !StaminaMovement.usesStamina(player) || state(player).stamina.amount() >= Stamina.CELL;
+        return !StaminaMovement.usesStamina(player) || state(player).stamina.amount() >= jumpCost(player);
     }
 
     public static boolean tryJump(ServerPlayer player) {
         if (!StaminaMovement.usesStamina(player)) return true;
-        return !DashMovement.isMoving(player) && spend(player, Stamina.CELL, false);
+        return !DashMovement.isMoving(player) && spend(player, jumpCost(player), false);
     }
 
     static boolean tryDash(ServerPlayer player) {
-        return spend(player, DashMovement.COST, true);
+        return spend(player, dashCost(player), true);
     }
 
     public static void restore(ServerPlayer player) {
@@ -79,8 +79,18 @@ public final class StaminaManager {
         return state == null ? savedAmount(player) : state.stamina.amount();
     }
 
-    public static boolean has(ServerPlayer player, int points) {
-        return state(player).stamina.amount() >= points;
+    private static int jumpCost(ServerPlayer player) {
+        var profile = profile(player);
+        return profile.normalized(profile.jump());
+    }
+
+    private static int dashCost(ServerPlayer player) {
+        var profile = profile(player);
+        return profile.normalized(profile.dash());
+    }
+
+    public static boolean canAffordDash(ServerPlayer player) {
+        return state(player).stamina.amount() >= dashCost(player);
     }
 
     public static void notifyDenied(ServerPlayer player) {
@@ -100,22 +110,30 @@ public final class StaminaManager {
     }
 
     public static void updateSprintSpeed(ServerPlayer player) {
-        updateSprintSpeed(player, WardenCombatManager.active(player), isManiac(player));
+        updateSprintSpeed(player, profile(player));
     }
 
-    private static boolean isManiac(ServerPlayer player) {
-        return player.getTeam() != null && "maniac".equalsIgnoreCase(player.getTeam().getName());
+    private static StaminaProfile profile(ServerPlayer player) {
+        var team = player.getTeam();
+        if (team == null || !"maniac".equalsIgnoreCase(team.getName())) return StaminaProfile.DEFAULT;
+        return StaminaProfile.active(GameManager.getPhaseValue(), team.getName(),
+                PlayerDataManager.getSelectedClass(player, CharacterType.MANIAC));
     }
 
-    private static void updateSprintSpeed(ServerPlayer player, boolean warden, boolean maniac) {
+    private static void updateSprintSpeed(ServerPlayer player, StaminaProfile profile) {
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed == null) return;
-        boolean sprint = !warden && player.isSprinting() && !player.isCrouching()
+        boolean sprint = profile != StaminaProfile.WARDEN && player.isSprinting() && !player.isCrouching()
                 && StaminaMovement.usesStamina(player) && canSprint(player);
-        var desired = sprint ? (maniac ? MANIAC_SPRINT_SPEED : SPRINT_SPEED) : null;
-        if (desired != SPRINT_SPEED && speed.hasModifier(SPRINT_SPEED)) speed.removeModifier(SPRINT_SPEED);
-        if (desired != MANIAC_SPRINT_SPEED && speed.hasModifier(MANIAC_SPRINT_SPEED)) speed.removeModifier(MANIAC_SPRINT_SPEED);
-        if (desired != null && !speed.hasModifier(desired)) speed.addTransientModifier(desired);
+        boolean survivor = sprint && profile == StaminaProfile.DEFAULT;
+        if (!survivor && speed.hasModifier(SPRINT_SPEED)) speed.removeModifier(SPRINT_SPEED);
+        if (survivor && !speed.hasModifier(SPRINT_SPEED)) speed.addTransientModifier(SPRINT_SPEED);
+        var current = speed.getModifier(MANIAC_SPRINT_SPEED);
+        double bonus = sprint && !survivor ? profile.sprintBonusPercent() / 100.0 : 0;
+        if (current != null && current.getAmount() == bonus) return;
+        if (current != null) speed.removeModifier(MANIAC_SPRINT_SPEED);
+        if (bonus != 0) speed.addTransientModifier(new AttributeModifier(MANIAC_SPRINT_SPEED,
+                "Maniac sprint speed", bonus, AttributeModifier.Operation.MULTIPLY_TOTAL));
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -127,22 +145,19 @@ public final class StaminaManager {
         boolean stationary = moved <= STATIONARY_DISTANCE_SQR;
         state.lastPosition = position;
         int previous = state.stamina.amount();
-        boolean warden = WardenCombatManager.active(player);
-        boolean maniac = !warden && isManiac(player);
+        var profile = profile(player);
         if (StaminaMovement.usesStamina(player)) {
             boolean dashing = DashMovement.isMoving(player);
             if (!dashing) {
                 boolean sprinting = player.isSprinting() && !player.isCrouching() && previous > 0;
-                if (warden) sprinting = sprinting && !stationary && moved < 4 && WardenMovementManager.canBoost(player);
-                state.stamina.tick(sprinting, player.onGround(), stationary,
-                        warden ? Stamina.WARDEN_SPRINT_DRAIN : maniac ? Stamina.MANIAC_SPRINT_DRAIN : Stamina.SPRINT_DRAIN,
-                        maniac ? 3 : 1);
+                if (profile == StaminaProfile.WARDEN) sprinting = sprinting && !stationary && moved < 4 && WardenMovementManager.canBoost(player);
+                state.stamina.tick(sprinting, player.onGround(), stationary, profile);
             }
             if (player.isSprinting() && (state.stamina.amount() == 0 || previous == 0)) player.setSprinting(false);
             if (previous != state.stamina.amount()) store(player, state);
             StatsManager.movementStaminaTick(player, previous, state.stamina.amount(), stationary, dashing);
         }
-        updateSprintSpeed(player, warden, maniac);
+        updateSprintSpeed(player, profile);
         int amount = state.stamina.amount();
         int sinceSync = player.tickCount - state.lastSync;
         if (state.lastSent < 0 || sinceSync >= RESYNC_INTERVAL || amount != state.lastSent

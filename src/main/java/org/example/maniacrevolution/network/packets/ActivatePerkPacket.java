@@ -82,7 +82,7 @@ public class ActivatePerkPacket {
                         Component.translatable("message.maniacrev.perk.not_enough_mana"), true);
                 case CONDITION_NOT_MET -> {
                     if (active.getPerk() instanceof DashPerk && DashMovement.canStart(player)
-                            && !StaminaManager.has(player, DashMovement.COST)) {
+                            && !StaminaManager.canAffordDash(player)) {
                         StaminaManager.notifyDenied(player);
                     }
                     player.displayClientMessage(active.getPerk().getConditionNotMetMessage(player), true);

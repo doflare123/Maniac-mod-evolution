@@ -653,10 +653,10 @@ public class CharacterSelectionScreen extends Screen {
                 viewport.width(), GuideTheme.TEXT_SECONDARY, lineHeight);
         y += 5;
 
-        if (!selected.getFeatures().isEmpty()) {
+        if (!selected.getCardFeatures().isEmpty()) {
             graphics.drawString(font, "Способности:", viewport.x(), y, GuideTheme.GREEN, false);
             y += lineHeight + 1;
-            for (CharacterClass.Feature feature : selected.getFeatures()) {
+            for (CharacterClass.Feature feature : selected.getCardFeatures()) {
                 y = drawWrapped(graphics, "• " + feature.getName(), viewport.x(), y,
                         viewport.width(), GuideTheme.TEXT, lineHeight);
                 y = drawWrapped(graphics, feature.getDescription(), viewport.x() + 5, y,

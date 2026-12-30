@@ -50,12 +50,12 @@ public final class WardenCombatTest {
         check(edgeHit.isPresent() && edgeTarget.contains(edgeHit.get().add(0.001, 0.001, 0)), "vanilla pick margin clamps contact to real body");
         check(WardenCombatGeometry.contact(edgeTarget.move(1, 0, 0), Vec3.ZERO, new Vec3(2, 0, 0), 0.1).isEmpty(), "pick margin does not add a third block of reach");
         var meleeEnd = new Vec3(WardenCombatRules.MELEE_RANGE, 0, 0);
-        var meleeTarget = new AABB(2.5, 0.12, -0.1, 2.8, 0.4, 0.1);
+        var meleeTarget = new AABB(3.5, 0.12, -0.1, 3.8, 0.4, 0.1);
         check(WardenCombatGeometry.contact(meleeTarget, Vec3.ZERO, new Vec3(2, 0, 0), 0).isEmpty(), "old short exact ray misses target");
         var meleeHit = WardenCombatGeometry.meleeContact(meleeTarget, Vec3.ZERO, meleeEnd, 0);
-        check(meleeHit.isPresent(), "three-block melee accepts a small aim error at the actual body");
+        check(meleeHit.isPresent(), "four-block melee accepts a small aim error at the actual body");
         check(WardenCombatGeometry.meleeContact(meleeTarget.move(0, 0.2, 0), Vec3.ZERO, meleeEnd, 0).isEmpty(), "large aim error still misses");
-        check(WardenCombatGeometry.meleeContact(new AABB(3.01, -0.1, -0.1, 3.4, 0.1, 0.1), Vec3.ZERO, meleeEnd, 0).isEmpty(), "aim margin does not extend three-block reach");
+        check(WardenCombatGeometry.meleeContact(new AABB(4.01, -0.1, -0.1, 4.4, 0.1, 0.1), Vec3.ZERO, meleeEnd, 0).isEmpty(), "aim margin does not extend four-block reach");
         check(!WardenCombatGeometry.unobstructed(meleeHit.get(), new Vec3(2, 0, 0)), "melee aim margin does not bypass a wall");
         check(!WardenInteractionPolicy.hasEntityInteraction(net.minecraft.server.level.ServerPlayer.class)
                 && !WardenInteractionPolicy.hasEntityInteraction(net.minecraft.client.player.RemotePlayer.class), "aiming at a survivor permits charging on both sides");
