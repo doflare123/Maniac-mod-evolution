@@ -11,12 +11,19 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.config.GameRulesConfig;
+import org.example.maniacrevolution.game.GameManager;
+import org.example.maniacrevolution.util.PlayerModeUtil;
 
 import java.util.Objects;
 import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = Maniacrev.MODID)
 public class ItemDropEvents {
+
+    public static boolean blocksManualDrop(ServerPlayer player) {
+        return PlayerModeUtil.isSurvivalOrAdventure(player)
+                && (GameManager.getPhaseValue() > 0 || !GameRulesConfig.isItemDropAllowed());
+    }
 
     /**
      * Обрабатывает ручной выброс предмета игроком (клавиша Q)
