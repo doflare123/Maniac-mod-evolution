@@ -1,0 +1,22 @@
+// Forge's GameTestMain reads the preset from server.properties.
+allprojects {
+    afterEvaluate {
+        def testDir = project.file("run/revolution-tests")
+        minecraft.runs.gameTestServer {
+            workingDirectory testDir
+            property 'forge.enabledGameTestNamespaces', 'revolution_tests'
+            mods { maniacrev { source sourceSets.test } }
+        }
+        tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+            doFirst {
+                testDir.mkdirs()
+                new File(testDir, 'server.properties').text =
+                        "level-type=maniacrev:revolution\nlevel-name=arena-${System.currentTimeMillis()}\nenable-command-block=true\n"
+                project.copy {
+                    from project.file('src/test/resources/gameteststructures/scp173_empty.snbt')
+                    into new File(testDir, 'gameteststructures')
+                }
+            }
+        }
+    }
+}
