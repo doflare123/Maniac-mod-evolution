@@ -144,12 +144,10 @@ public final class AtmosphereLights {
         handStrength.tick(burningHandLight ? 1 : 0);
         var mc = Minecraft.getInstance();
         Vec3 eye = mc.player.getEyePosition();
-        baked = !Boolean.getBoolean("maniacrev.atmosphere.dynamicArenas")
-                && volume.useArena(mc.level.dimension().location());
-        if (baked) return;
-        baked = Boolean.getBoolean("maniacrev.atmosphere.bakeLights");
+        baked = org.example.maniacrevolution.atmosphere.AtmosphereConfig.BAKED_LIGHTS.get()
+                && !Boolean.getBoolean("maniacrev.atmosphere.dynamicArenas");
         if (baked) {
-            volume.tick(mc.level, eye);
+            if (!volume.useArena(mc.level.dimension().location())) volume.tick(mc.level, eye);
             return;
         }
         Set<BlockPos> found = new HashSet<>();

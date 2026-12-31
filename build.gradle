@@ -11,13 +11,14 @@ def withVeilProperty = providers.gradleProperty('withVeil').getOrElse('true')
 if (!(withVeilProperty in ['true', 'false'])) {
     throw new GradleException('withVeil must be true or false')
 }
-def withVeil = withVeilProperty == 'true'
-def graphicsVariant = withVeil ? 'veil' : 'no-veil'
+def serverOnly = providers.gradleProperty('serverOnly').getOrElse('false').toBoolean()
+def withVeil = !serverOnly && withVeilProperty == 'true'
+def graphicsVariant = serverOnly ? 'server' : (withVeil ? 'veil' : 'no-veil')
 // Keep the existing development output for Veil tools; isolate all no-Veil intermediates.
 if (!withVeil) {
     // Keep packaged resources separate from files left by local no-Veil client runs.
     def outputDir = providers.gradleProperty('packagingBothVariants').isPresent() ? 'build/no-veil/package' : 'build/no-veil'
-    layout.buildDirectory = layout.projectDirectory.dir(outputDir)
+    layout.buildDirectory = layout.projectDirectory.dir(serverOnly ? 'build/server' : outputDir)
 }
 def statsVersion = providers.gradleProperty('mod_stats_version').get()
 if (!(statsVersion ==~ /[A-Za-z0-9][A-Za-z0-9_.-]{0,95}/)) {
@@ -474,6 +475,11 @@ tasks.register('verifyEngineer', JavaExec) {
 
 tasks.named('jar', Jar).configure {
     exclude '**/maniacrev-stats.properties'
+    if (serverOnly) {
+        exclude 'assets/**', 'maniacrev/lighting/**',
+                'org/example/maniacrevolution/atmosphere/client/**',
+                'org/example/maniacrevolution/client/screen/ShaderSettingsScreen*.class'
+    }
     archiveClassifier = graphicsVariant
     destinationDirectory = layout.projectDirectory.dir('build/libs')
     manifest {
@@ -523,7 +529,11 @@ tasks.register('verifyVeilVariant') {
                     throw new GradleException("Unexpected ${name} presence in ${graphicsVariant}")
                 }
             }
-            if (!names.contains("${clientRoot}AtmosphereClient.class".toString())
+            if (serverOnly) {
+                if (names.any { it.startsWith(clientRoot) || it.startsWith('assets/') || it.startsWith('maniacrev/lighting/') }) {
+                    throw new GradleException('Client atmosphere resources in server JAR')
+                }
+            } else if (!names.contains("${clientRoot}AtmosphereClient.class".toString())
                     || !names.contains("${clientRoot}AtmosphereVisibility.class".toString())) {
                 throw new GradleException('Missing atmosphere adapter or shared vanilla fog handler')
             }

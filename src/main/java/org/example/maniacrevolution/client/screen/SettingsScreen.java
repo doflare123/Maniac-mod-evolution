@@ -8,9 +8,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
-import org.example.maniacrevolution.atmosphere.client.AtmosphereClient;
 import org.example.maniacrevolution.guide.MapGuideRegistry;
 import org.example.maniacrevolution.client.gui.SettingsToggle;
 import org.example.maniacrevolution.map.MapData;
@@ -18,7 +16,6 @@ import org.example.maniacrevolution.map.MapRegistry;
 import org.example.maniacrevolution.network.ModNetworking;
 import org.example.maniacrevolution.network.packets.GiveSettingsToAllPacket;
 import org.example.maniacrevolution.network.packets.UpdateSettingsPacket;
-import org.example.maniacrevolution.settings.GraphicsMode;
 import org.example.maniacrevolution.settings.ClientGameSettings;
 import org.example.maniacrevolution.settings.GameSettings;
 import org.jetbrains.annotations.NotNull;
@@ -41,7 +38,7 @@ import java.util.function.Supplier;
  * of the in-game HUD.</p>
  */
 public class SettingsScreen extends Screen {
-    private enum Category { GAME, COMPUTERS, GRAPHICS, EXPERIMENTS }
+    private enum Category { GAME, COMPUTERS, EXPERIMENTS }
 
     private static final int PANEL_MAX_WIDTH = 600;
     private static final int PANEL_MAX_HEIGHT = 410;
@@ -49,8 +46,6 @@ public class SettingsScreen extends Screen {
     private static final int CATEGORY_HEADER_HEIGHT = 43;
     private static final int FOOTER_HEIGHT = 43;
     private static final int ROW_HEIGHT = 45;
-    private static final int GRAPHICS_DESCRIPTION_GAP = 12;
-    private static final int GRAPHICS_DESCRIPTION_LINE_HEIGHT = 11;
     private static final int ROW_GAP = 5;
 
     private static final int PANEL_BG = 0xF01B222A;
@@ -64,7 +59,6 @@ public class SettingsScreen extends Screen {
     private static final int ACCENT_GAME = 0xFFFFC857;
     private static final int ACCENT_COMPUTERS = 0xFF59B7E8;
     private static final int ACCENT_EXPERIMENTS = 0xFFC28BFF;
-    private static final int ACCENT_GRAPHICS = 0xFF83C7A0;
     private static final int ACCENT_DANGER = 0xFFE05A63;
     private static final int ACCENT_SUCCESS = 0xFF70E28A;
 
@@ -86,7 +80,6 @@ public class SettingsScreen extends Screen {
     private float tempQteCritBonus;
     private int tempComputersNeededForWin;
     private boolean tempThreePerksEnabled;
-    private GraphicsMode tempGraphicsMode;
 
     private int panelX;
     private int panelY;
@@ -115,7 +108,6 @@ public class SettingsScreen extends Screen {
     private final Map<String, Long> valuePulse = new HashMap<>();
     private final List<SettingEntry> gameSettingEntries;
     private final List<SettingEntry> computerSettingEntries;
-    private final List<SettingEntry> graphicsSettingEntries;
     private List<Component> hoveredTooltip = List.of();
     private MapGuideRegistry.Entry hoveredMapPreview;
     private String activeMapPreviewId;
@@ -127,7 +119,6 @@ public class SettingsScreen extends Screen {
         loadFromClient();
         gameSettingEntries = buildGameEntries();
         computerSettingEntries = buildComputerEntries();
-        graphicsSettingEntries = buildGraphicsEntries();
         baselineSignature = settingsSignature();
     }
 
@@ -159,7 +150,6 @@ public class SettingsScreen extends Screen {
         tempQteCritBonus = ClientGameSettings.getQteCritBonus();
         tempComputersNeededForWin = ClientGameSettings.getComputersNeededForWin();
         tempThreePerksEnabled = ClientGameSettings.isThreePerksEnabled();
-        tempGraphicsMode = ClientGameSettings.getGraphicsMode();
     }
 
     @Override
@@ -391,7 +381,6 @@ public class SettingsScreen extends Screen {
             int count = switch (category) {
                 case GAME -> gameSettingEntries.size();
                 case COMPUTERS -> computerSettingEntries.size();
-                case GRAPHICS -> graphicsSettingEntries.size();
                 case EXPERIMENTS -> 1;
             };
             gui.drawString(font, trimToWidth(text(categoryKey + ".count", count), maxTextWidth), textX, y + 21,
@@ -450,13 +439,6 @@ public class SettingsScreen extends Screen {
             }
             renderSettingRow(gui, entry, i, contentLeft, rowY,
                     contentRight - contentLeft, mouseX, mouseY, now, deltaSeconds, contentAlpha);
-        }
-        if (currentCategory == Category.GRAPHICS) {
-            int descriptionY = Math.round(rowsTop + ROW_HEIGHT + GRAPHICS_DESCRIPTION_GAP - scrollOffset) + contentSlide;
-            for (var line : graphicsDescriptionLines()) {
-                gui.drawString(font, line, contentLeft + 4, descriptionY, withAlpha(TEXT_SECONDARY, contentAlpha), false);
-                descriptionY += GRAPHICS_DESCRIPTION_LINE_HEIGHT;
-            }
         }
         gui.disableScissor();
     }
@@ -722,12 +704,6 @@ public class SettingsScreen extends Screen {
                         withAlpha(0xFFFFFFFF, alpha));
                 gui.fill(x + 8, y + 10, x + 9, y + 11,
                         withAlpha(0xFFFFFFFF, alpha));
-            }
-            case GRAPHICS -> {
-                gui.renderOutline(x, y + 1, 14, 10, c);
-                gui.fill(x + 2, y + 4, x + 10, y + 5, c);
-                gui.fill(x + 5, y + 7, x + 12, y + 8, c);
-                gui.fill(x + 6, y + 11, x + 8, y + 13, c);
             }
         }
     }
@@ -1003,7 +979,6 @@ public class SettingsScreen extends Screen {
         playClick(switch (category) {
             case GAME -> 0.96f;
             case COMPUTERS -> 1.04f;
-            case GRAPHICS -> 1.08f;
             case EXPERIMENTS -> 1.12f;
         });
     }
@@ -1050,16 +1025,7 @@ public class SettingsScreen extends Screen {
 
     private int maxScroll() {
         int totalHeight = currentEntries().size() * (ROW_HEIGHT + ROW_GAP) - ROW_GAP;
-        if (currentCategory == Category.GRAPHICS) {
-            totalHeight += GRAPHICS_DESCRIPTION_GAP + graphicsDescriptionLines().size() * GRAPHICS_DESCRIPTION_LINE_HEIGHT;
-        }
         return Math.max(0, totalHeight - Math.max(1, rowsBottom - rowsTop));
-    }
-
-    private List<FormattedCharSequence> graphicsDescriptionLines() {
-        Component description = label(AtmosphereClient.supportsVeilGraphics()
-                ? graphicsModeKey() + ".description" : "graphics.requires_veil");
-        return font.split(description, contentRight - contentLeft - 8);
     }
 
     private boolean hasCurrentCategorySettings() {
@@ -1079,7 +1045,6 @@ public class SettingsScreen extends Screen {
         return switch (currentCategory) {
             case GAME -> gameSettingEntries;
             case COMPUTERS -> computerSettingEntries;
-            case GRAPHICS -> graphicsSettingEntries;
             case EXPERIMENTS -> List.of();
         };
     }
@@ -1106,19 +1071,6 @@ public class SettingsScreen extends Screen {
                         () -> tempSelectedMap = GameSettings.DEFAULT_SELECTED_MAP,
                         () -> tempSelectedMap == GameSettings.DEFAULT_SELECTED_MAP)
         );
-    }
-
-    private List<SettingEntry> buildGraphicsEntries() {
-        String hint = AtmosphereClient.supportsVeilGraphics() ? "hint" : "hint_fallback";
-        return List.of(new SettingEntry("graphics", () -> text(graphicsModeKey() + ".name"),
-                n -> tempGraphicsMode = tempGraphicsMode.step(-1),
-                n -> tempGraphicsMode = tempGraphicsMode.step(1),
-                () -> tempGraphicsMode = GameSettings.DEFAULT_GRAPHICS_MODE,
-                () -> tempGraphicsMode == GameSettings.DEFAULT_GRAPHICS_MODE, hint));
-    }
-
-    private String graphicsModeKey() {
-        return "graphics.mode." + tempGraphicsMode.name().toLowerCase(Locale.ROOT);
     }
 
     private List<SettingEntry> buildComputerEntries() {
@@ -1263,7 +1215,6 @@ public class SettingsScreen extends Screen {
         tempQteCritBonus = GameSettings.DEFAULT_QTE_CRIT_BONUS;
         tempComputersNeededForWin = GameSettings.DEFAULT_COMPUTERS_NEEDED;
         tempThreePerksEnabled = GameSettings.DEFAULT_THREE_PERKS_ENABLED;
-        tempGraphicsMode = GameSettings.DEFAULT_GRAPHICS_MODE;
         if (threePerksToggle != null) {
             threePerksToggle.setValue(tempThreePerksEnabled);
         }
@@ -1281,7 +1232,7 @@ public class SettingsScreen extends Screen {
                 tempMaxBonusPlayers, tempHackerRadius, tempSupportRadius,
                 tempQteIntervalMin, tempQteIntervalMax, tempQteSuccessBonus,
                 tempQteCritBonus, tempComputersNeededForWin,
-                tempThreePerksEnabled, tempGraphicsMode));
+                tempThreePerksEnabled));
 
         // The server returns the accepted, validated values in SyncSettingsPacket.
 
@@ -1305,7 +1256,7 @@ public class SettingsScreen extends Screen {
                 + tempQteIntervalMin + ":" + tempQteIntervalMax + ":"
                 + Float.floatToIntBits(tempQteSuccessBonus) + ":"
                 + Float.floatToIntBits(tempQteCritBonus) + ":" + tempComputersNeededForWin + ":"
-                + tempThreePerksEnabled + ":" + tempGraphicsMode.id();
+                + tempThreePerksEnabled;
     }
 
     private void setTooltip(String title, String description, String hint) {
@@ -1363,7 +1314,6 @@ public class SettingsScreen extends Screen {
         return switch (category) {
             case GAME -> ACCENT_GAME;
             case COMPUTERS -> ACCENT_COMPUTERS;
-            case GRAPHICS -> ACCENT_GRAPHICS;
             case EXPERIMENTS -> ACCENT_EXPERIMENTS;
         };
     }

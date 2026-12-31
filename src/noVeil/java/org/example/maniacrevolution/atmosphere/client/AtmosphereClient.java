@@ -4,7 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -14,7 +13,6 @@ import org.example.maniacrevolution.character.maniac.WardenClass;
 import org.example.maniacrevolution.data.ClientGameState;
 import org.example.maniacrevolution.data.ClientPlayerData;
 import org.example.maniacrevolution.nightmare.NightmareConfig;
-import org.example.maniacrevolution.settings.ClientGameSettings;
 import org.example.maniacrevolution.settings.GraphicsMode;
 import org.example.maniacrevolution.util.PlayerModeUtil;
 import org.example.maniacrevolution.warden.client.WardenVisionPrototype;
@@ -26,7 +24,7 @@ public final class AtmosphereClient {
 
     public static boolean supportsVeilGraphics() { return false; }
 
-    public static GraphicsMode graphicsMode() { return ClientGameSettings.getGraphicsMode(); }
+    public static GraphicsMode graphicsMode() { return GraphicsMode.OFF; }
     /** No shader profile; the shared fog handler uses its vanilla fallback near plane. */
     public static AtmosphereRules.Profile profile() { return AtmosphereRules.Profile.OFF; }
     public static float cameraCorruption() { return 0; }
@@ -34,7 +32,7 @@ public final class AtmosphereClient {
     public static boolean hasFogLimit() {
         var mc = Minecraft.getInstance();
         var player = mc.player;
-        if (!graphicsMode().enabled() || player == null || mc.level == null || !player.isAlive()
+        if (player == null || mc.level == null || !player.isAlive()
                 || !PlayerModeUtil.isSurvivalOrAdventure(player) || mc.getCameraEntity() != player
                 || WardenVisionPrototype.inMatch()) return false;
         return AtmosphereRules.profile(true, true, ClientGameState.getPhase(),
@@ -43,10 +41,7 @@ public final class AtmosphereClient {
                 ClientPlayerData.getManiacClassId() == WardenClass.SCOREBOARD_ID) != AtmosphereRules.Profile.OFF;
     }
 
-    @SubscribeEvent
-    public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
-        ClientGameSettings.resetGraphicsMode();
-    }
+    public static void resetLocalOverride() {}
 
     @SubscribeEvent
     public static void commands(RegisterClientCommandsEvent event) {

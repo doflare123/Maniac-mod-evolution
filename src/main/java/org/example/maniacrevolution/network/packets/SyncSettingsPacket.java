@@ -3,7 +3,6 @@ package org.example.maniacrevolution.network.packets;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.network.NetworkEvent;
 import org.example.maniacrevolution.settings.ClientGameSettings;
-import org.example.maniacrevolution.settings.GraphicsMode;
 
 import java.util.function.Supplier;
 
@@ -26,7 +25,6 @@ public class SyncSettingsPacket {
     private final int   computersNeededForWin;
     // Эксперименты
     private final boolean threePerksEnabled;
-    private final GraphicsMode graphicsMode;
 
     public SyncSettingsPacket(int hpBoost,
                               int maniacCount, int gameTime, int selectedMap,
@@ -36,7 +34,7 @@ public class SyncSettingsPacket {
                               int qteIntervalMin, int qteIntervalMax,
                               float qteSuccessBonus, float qteCritBonus,
                               int computersNeededForWin,
-                              boolean threePerksEnabled, GraphicsMode graphicsMode) {
+                              boolean threePerksEnabled) {
         this.hpBoost              = hpBoost;
         this.maniacCount          = maniacCount;
         this.gameTime             = gameTime;
@@ -52,7 +50,6 @@ public class SyncSettingsPacket {
         this.qteCritBonus         = qteCritBonus;
         this.computersNeededForWin = computersNeededForWin;
         this.threePerksEnabled    = threePerksEnabled;
-        this.graphicsMode = graphicsMode == null ? GraphicsMode.NORMAL : graphicsMode;
     }
 
     /** Удобный конструктор из GameSettings */
@@ -66,7 +63,7 @@ public class SyncSettingsPacket {
                 s.getQteIntervalMin(), s.getQteIntervalMax(),
                 s.getQteSuccessBonus(), s.getQteCritBonus(),
                 s.getComputersNeededForWin(),
-                s.isThreePerksEnabled(), s.getGraphicsMode()
+                s.isThreePerksEnabled()
         );
     }
 
@@ -86,7 +83,6 @@ public class SyncSettingsPacket {
         buf.writeFloat(msg.qteCritBonus);
         buf.writeInt(msg.computersNeededForWin);
         buf.writeBoolean(msg.threePerksEnabled);
-        buf.writeVarInt(msg.graphicsMode.id());
     }
 
     public static SyncSettingsPacket decode(FriendlyByteBuf buf) {
@@ -98,7 +94,7 @@ public class SyncSettingsPacket {
                 buf.readInt(), buf.readInt(),
                 buf.readFloat(), buf.readFloat(),
                 buf.readInt(),
-                buf.readBoolean(), GraphicsMode.fromId(buf.readVarInt())
+                buf.readBoolean()
         );
     }
 
@@ -114,6 +110,5 @@ public class SyncSettingsPacket {
                 hackerRadius, supportRadius, qteIntervalMin, qteIntervalMax,
                 qteSuccessBonus, qteCritBonus, computersNeededForWin);
         ClientGameSettings.setExperimentSettings(threePerksEnabled);
-        ClientGameSettings.setGraphicsMode(graphicsMode);
     }
 }

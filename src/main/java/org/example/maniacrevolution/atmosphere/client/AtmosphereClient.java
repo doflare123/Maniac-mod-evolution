@@ -96,16 +96,20 @@ public final class AtmosphereClient {
                 ClientPlayerData.getManiacClassId() == WardenClass.SCOREBOARD_ID);
     }
 
-    /** Local post-processing toggles keep the sight limit; the host's OFF mode removes it. */
+    public static void resetLocalOverride() {
+        disabled = false;
+        ClientGameSettings.resetGraphicsMode();
+    }
+
     public static boolean hasFogLimit() {
-        return !VeilRenderControl.isBypassed() && graphicsMode().enabled() && viewingWorld() && (AtmosphereBenchmark.forcingProfile() || matchProfile() != Profile.OFF
-                || preview != null && !disabled && AtmosphereConfig.ENABLED.get());
+        return viewingWorld() && (AtmosphereBenchmark.forcingProfile() || matchProfile() != Profile.OFF
+                || preview != null && !disabled && graphicsMode().enabled());
     }
 
     public static Profile profile() {
         var mc = Minecraft.getInstance();
         var player = mc.player;
-        if (VeilRenderControl.isBypassed() || !graphicsMode().enabled() || (!AtmosphereBenchmark.forcingProfile() && (disabled || !AtmosphereConfig.ENABLED.get())) || !viewingWorld()
+        if (VeilRenderControl.isBypassed() || !graphicsMode().enabled() || (!AtmosphereBenchmark.forcingProfile() && disabled) || !viewingWorld()
                 || mc.gameRenderer.getMainCamera().getFluidInCamera() != FogType.NONE
                 || player.hasEffect(ModEffects.FORESTER_BLIND.get())) return Profile.OFF;
         if (AtmosphereBenchmark.forcingProfile()) return Profile.SURVIVOR;
@@ -309,7 +313,7 @@ public final class AtmosphereClient {
                 .then(Commands.literal("light").then(Commands.argument("enabled", BoolArgumentType.bool())
                         .executes(c -> {
                             if (BoolArgumentType.getBool(c, "enabled") && !graphicsMode().enabled())
-                                return message("Сначала включите один из режимов графики в настройках матча.");
+                                return message("Сначала включите один из режимов графики в инвентаре.");
                             testLight = BoolArgumentType.getBool(c, "enabled");
                             removeLight();
                             var player = Minecraft.getInstance().player;

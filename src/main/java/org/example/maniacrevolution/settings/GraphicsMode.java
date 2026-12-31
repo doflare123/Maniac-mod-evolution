@@ -1,6 +1,6 @@
 package org.example.maniacrevolution.settings;
 
-/** Host-selected mode. Stable ids are stored in the world and sent to every client. */
+/** Local Veil quality. OFF retains vanilla match fog. */
 public enum GraphicsMode {
     OFF(0, "Отключить", 0, 0, false),
     LIGHT(1, "Лёгкий", 0, 2, false),
@@ -32,7 +32,7 @@ public enum GraphicsMode {
 
     public String description() {
         return switch (this) {
-            case OFF -> "Без атмосферы и ограничения обзора. Подходит для самых слабых ПК.";
+            case OFF -> "Классический туман без шейдеров. Обзор до 28 блоков.";
             case LIGHT -> "Простой туман и цветной свет блоков и зажигалки. Упрощённое освещение без объёмного расчёта.";
             case NORMAL -> "Объёмный туман, цветное освещение и свечение источников. Обзор до 28 блоков.";
             case HEAVY -> "Подробный объёмный туман и цветное освещение с мягкими контактными тенями.";

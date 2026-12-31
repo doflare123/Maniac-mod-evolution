@@ -1,13 +1,16 @@
 package org.example.maniacrevolution.settings;
 
 public class ClientGameSettings {
-    private static GraphicsMode graphicsMode = GameSettings.DEFAULT_GRAPHICS_MODE;
+    // Temporary overrides for rendering probes never overwrite the player's config.
+    private static GraphicsMode graphicsOverride;
 
-    public static GraphicsMode getGraphicsMode() { return graphicsMode; }
-    public static void setGraphicsMode(GraphicsMode mode) {
-        graphicsMode = mode == null ? GameSettings.DEFAULT_GRAPHICS_MODE : mode;
+    public static GraphicsMode getGraphicsMode() {
+        if (graphicsOverride != null) return graphicsOverride;
+        return org.example.maniacrevolution.atmosphere.AtmosphereConfig.ENABLED.get()
+                ? org.example.maniacrevolution.atmosphere.AtmosphereConfig.QUALITY.get() : GraphicsMode.OFF;
     }
-    public static void resetGraphicsMode() { graphicsMode = GameSettings.DEFAULT_GRAPHICS_MODE; }
+    public static void setGraphicsMode(GraphicsMode mode) { graphicsOverride = mode; }
+    public static void resetGraphicsMode() { graphicsOverride = null; }
 
     // ── Игра ──────────────────────────────────────────────────────────────
     private static int   hpBoost       = 0;

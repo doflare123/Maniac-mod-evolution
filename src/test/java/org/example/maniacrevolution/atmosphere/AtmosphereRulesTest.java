@@ -8,7 +8,7 @@ public final class AtmosphereRulesTest {
         var light = org.example.maniacrevolution.settings.GraphicsMode.LIGHT;
         var normal = org.example.maniacrevolution.settings.GraphicsMode.NORMAL;
         var heavy = org.example.maniacrevolution.settings.GraphicsMode.HEAVY;
-        check(!off.enabled() && !off.volumetric() && !off.dynamicLights(), "OFF removes atmosphere and range limit");
+        check(!off.enabled() && !off.volumetric() && !off.dynamicLights(), "OFF disables shader passes");
         check(light.enabled() && !light.volumetric() && !light.dynamicLights(), "LIGHT uses analytic fog without ray-marching");
         check(normal.enabled() && normal.fogSamples() == 12 && !normal.dynamicLights(), "NORMAL quality");
         check(heavy.enabled() && heavy.fogSamples() == 24 && heavy.dynamicLights(), "HEAVY quality");
