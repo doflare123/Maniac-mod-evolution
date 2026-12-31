@@ -217,8 +217,10 @@ final class BakedLightVolume {
     private void publish(Bake bake) {
         if (texture == null) texture = new DynamicTexture(size.getX() * 12, size.getZ() * (size.getY() / 12), false);
         var image = texture.getPixels();
-        for (int i = 0; i < CELLS; i++)
-            image.setPixelRGBA(i % image.getWidth(), i / image.getWidth(), bake.pixels[i] | 0xFF000000);
+        if (image.getWidth() * image.getHeight() != bake.pixels.length)
+            throw new IllegalStateException("Light atlas dimensions do not match baked volume");
+        for (int i = 0; i < bake.pixels.length; i++)
+            image.setPixelRGBA(i % image.getWidth(), i / image.getWidth(), bake.pixels[i]);
         texture.upload();
         texture.setFilter(true, false);
         origin = bake.origin;

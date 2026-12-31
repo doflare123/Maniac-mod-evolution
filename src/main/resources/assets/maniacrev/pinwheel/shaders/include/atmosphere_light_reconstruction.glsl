@@ -2,7 +2,9 @@ uniform sampler2D LightFogSampler;
 uniform sampler2D LightFogDistanceSampler;
 
 // Only scattered lamp light is reconstructed; material lighting and analytic fog stay full resolution.
-vec3 reconstructedLightFog(vec2 uv, vec3 direction, float distance) {
+vec3 reconstructedLightFog(vec2 uv, vec3 direction, float distance, out float densityScale) {
+    densityScale = 1.0;
+    if (UseBakedLight != 0) return pointLightFog(direction, distance, densityScale);
     if (LightCount == 0) return vec3(0.0);
     if (textureSize(DiffuseDepthSampler, 0).y < 1080) return pointLightFog(direction, distance);
     ivec2 size = textureSize(LightFogSampler, 0);

@@ -23,10 +23,12 @@ void main() {
     color = surfaceLighting(color, viewPosition, depth);
     color = mix(color, color * vec3(0.83, 1.04, 0.73), Plague * 0.5);
     float visible = 1.0 - smoothstep(SightFadeStart, SightRange, distance);
-    float transmission = exp(-FogDensity * max(0.0, min(distance, SightRange) - 1.5)) * visible;
+    float densityScale;
+    vec3 glow = reconstructedLightFog(uv, direction, distance, densityScale);
+    float transmission = exp(-FogDensity * densityScale * max(0.0, min(distance, SightRange) - 1.5));
     vec3 haze = atmosphereHaze(mix(vec3(0.19, 0.215, 0.205), vec3(0.17, 0.215, 0.17), Plague * 0.5));
-    float homogeneousOpacity = 1.0 - exp(-FogDensity * max(0.0, min(distance, SightRange) - 1.5));
-    haze += reconstructedLightFog(uv, direction, distance) / max(homogeneousOpacity, 0.00001);
+    haze += glow / max(1.0 - transmission, 0.00001);
+    transmission *= visible;
     color = color * transmission + haze * (1.0 - transmission);
     color = keeperComposite(color, direction, depth >= 0.999999 ? 100000.0 : length(viewPosition));
     color = stressComposite(color, texCoord);

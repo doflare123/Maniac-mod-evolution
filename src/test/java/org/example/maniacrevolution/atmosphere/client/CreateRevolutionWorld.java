@@ -24,14 +24,17 @@ public final class CreateRevolutionWorld {
     private static final String NAME = "Maniac Revolution";
     private static boolean started, done;
     private static final boolean CHECK = Boolean.getBoolean("maniacrev.checkArenaLights");
-    private record Visit(String id, double x, int y, double z, int lamps) {}
+    private record Visit(String id, double x, int y, double z, int lamps, float yaw, String frame) {}
     private static final Visit[] ROUTE = {
-            new Visit("mansion", -217.5, 41, -8.5, 915),
-            new Visit("pizzeria", -494.5, 44, -7.5, 1275),
-            new Visit("fort", -241.5, 50, 151.5, 1760)
+            new Visit("mansion", -217.5, 41, -8.5, 907, 180, "mansion"),
+            new Visit("mansion", -253.5, 41, -15.5, 907, -90, "mansion-hall"),
+            new Visit("pizzeria", -494.5, 44, -7.5, 1267, 180, "pizzeria"),
+            new Visit("fort", -241.5, 50, 151.5, 1760, 180, "fort"),
+            new Visit("fort", -250.5, 51, 158.5, 1760, 90, "fort-lamp")
     };
     private static int visit, frames;
     private static boolean sent;
+    private static boolean reference;
 
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
@@ -74,6 +77,11 @@ public final class CreateRevolutionWorld {
         var target = ROUTE[visit];
         var key = ResourceKey.create(Registries.DIMENSION, new ResourceLocation("maniacrev", target.id));
         if (!sent) {
+            if (visit == 0) {
+                mc.getWindow().setWidth(960);
+                mc.getWindow().setHeight(540);
+                mc.resizeDisplay();
+            }
             var server = mc.getSingleplayerServer();
             var id = mc.player.getUUID();
             server.submit(() -> {
@@ -83,7 +91,7 @@ public final class CreateRevolutionWorld {
                 player.getAbilities().mayfly = true;
                 player.getAbilities().flying = true;
                 player.onUpdateAbilities();
-                player.teleportTo(server.getLevel(key), target.x, target.y, target.z, 180, 0);
+                player.teleportTo(server.getLevel(key), target.x, target.y, target.z, target.yaw, 0);
             }).get(20, java.util.concurrent.TimeUnit.SECONDS);
             sent = true;
             return;
@@ -94,18 +102,60 @@ public final class CreateRevolutionWorld {
         ClientGameSettings.setGraphicsMode(GraphicsMode.HEAVY);
         if (++frames == 5) ClientCommandHandler.runCommand("mrvisual preview survivor");
         if (frames < 70) return;
+        if (reference) {
+            if (AtmosphereLights.sourceCount() == 0 || AtmosphereLights.bakedTextureId() != 0)
+                throw new AssertionError("Dynamic reference unavailable");
+            try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+                image.writeToFile(mc.gameDirectory.toPath().resolve(target.frame + "-dynamic.png"));
+            }
+            Maniacrev.LOGGER.info("Dynamic reference {} with {} active groups: {}", target.frame,
+                    AtmosphereLights.sourceCount(), AtmosphereLights.selectedKeys());
+            System.clearProperty("maniacrev.atmosphere.dynamicArenas");
+            AtmosphereLights.clear();
+            reference = false;
+            advance(mc);
+            return;
+        }
         if (AtmosphereClient.profile() == org.example.maniacrevolution.atmosphere.AtmosphereRules.Profile.OFF
                 || AtmosphereLights.groupCount() != target.lamps || AtmosphereLights.sourceCount() != 0)
             throw new AssertionError(target.id + " unexpected lights " + AtmosphereLights.groupCount());
+        if (visit == 0 || !ROUTE[visit - 1].id.equals(target.id)) verifyAtlas(target.id);
         try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-            image.writeToFile(mc.gameDirectory.toPath().resolve(target.id + ".png"));
+            image.writeToFile(mc.gameDirectory.toPath().resolve(target.frame + ".png"));
         }
         Maniacrev.LOGGER.info("Arena lighting PASSED {} with {} emitters", target.id, target.lamps);
+        if (target.id.equals("pizzeria")) {
+            System.setProperty("maniacrev.atmosphere.dynamicArenas", "true");
+            AtmosphereLights.clear();
+            reference = true;
+            frames = 0;
+            return;
+        }
+        advance(mc);
+    }
+
+    private static void advance(Minecraft mc) {
         sent = false;
         frames = 0;
         if (++visit == ROUTE.length) {
             done = true;
             mc.stop();
+        }
+    }
+
+    private static void verifyAtlas(String id) {
+        var arena = BakedLightVolume.readArena(id);
+        int width = arena.size().getX() * 12;
+        int previous = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
+        try (var image = new com.mojang.blaze3d.platform.NativeImage(width, arena.pixels().length / width, false)) {
+            com.mojang.blaze3d.platform.GlStateManager._bindTexture(AtmosphereLights.bakedTextureId());
+            image.downloadTexture(0, false);
+            for (int i = 0; i < arena.pixels().length; i++) {
+                if (image.getPixelRGBA(i % width, i / width) != arena.pixels()[i])
+                    throw new AssertionError(id + " GPU light atlas mismatch at " + i);
+            }
+        } finally {
+            com.mojang.blaze3d.platform.GlStateManager._bindTexture(previous);
         }
     }
 }

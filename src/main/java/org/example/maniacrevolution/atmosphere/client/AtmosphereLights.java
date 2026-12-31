@@ -144,7 +144,8 @@ public final class AtmosphereLights {
         handStrength.tick(burningHandLight ? 1 : 0);
         var mc = Minecraft.getInstance();
         Vec3 eye = mc.player.getEyePosition();
-        baked = volume.useArena(mc.level.dimension().location());
+        baked = !Boolean.getBoolean("maniacrev.atmosphere.dynamicArenas")
+                && volume.useArena(mc.level.dimension().location());
         if (baked) return;
         baked = Boolean.getBoolean("maniacrev.atmosphere.bakeLights");
         if (baked) {
@@ -425,8 +426,10 @@ public final class AtmosphereLights {
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         boolean useVolume = mode.enabled() && baked && volume.textureId() != 0;
         pipeline.setInt("UseBakedLight", useVolume ? 1 : 0);
+        // Veil retains sampler bindings between frames. Drop the previous dimension's
+        // texture while the new atlas is being decompressed.
+        context.setSampler("BakedLightSampler", useVolume ? volume.textureId() : 0);
         if (useVolume) {
-            context.setSampler("BakedLightSampler", volume.textureId());
             BlockPos origin = volume.origin();
             BlockPos size = volume.size();
             pipeline.setVector("BakedSize", (float) size.getX(), (float) size.getY(), (float) size.getZ());
@@ -482,6 +485,7 @@ public final class AtmosphereLights {
     static float handStrength() { return handStrength.value(1); }
     static int cachedSections() { return index.size(); }
     static long sectionScans() { return index.scans(); }
+    static int bakedTextureId() { return volume.textureId(); }
     static int groupCount() { return baked ? volume.lamps() : sources.size(); }
     static int rowSizeAt(BlockPos block) {
         for (Source source : sources.values()) if (source.group.contains(block)) return source.group.members().size();

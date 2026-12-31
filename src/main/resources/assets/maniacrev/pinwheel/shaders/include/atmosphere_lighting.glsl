@@ -24,14 +24,14 @@ vec3 sourceColor(int index) {
 }
 
 // Twelve slices per row. Hardware filters XZ, interpolate Y here.
-vec3 bakedSlice(vec2 xz, float y) {
+vec4 bakedSlice(vec2 xz, float y) {
     vec2 tile = vec2(mod(y, 12.0), floor(y / 12.0));
-    return textureLod(BakedLightSampler, (tile + xz / BakedSize.xz) / vec2(12.0, BakedSize.y / 12.0), 0.0).rgb;
+    return textureLod(BakedLightSampler, (tile + xz / BakedSize.xz) / vec2(12.0, BakedSize.y / 12.0), 0.0);
 }
 
-vec3 bakedAt(vec3 relative) {
+vec4 bakedAt(vec3 relative) {
     vec3 p = BakedEye + relative;
-    if (any(lessThan(p, vec3(0.5))) || any(greaterThan(p, BakedSize - 0.5))) return vec3(0.0);
+    if (any(lessThan(p, vec3(0.5))) || any(greaterThan(p, BakedSize - 0.5))) return vec4(0.0);
     float y = floor(p.y - 0.5);
     return mix(bakedSlice(p.xz, y), bakedSlice(p.xz, min(BakedSize.y - 1.0, y + 1.0)), fract(p.y - 0.5));
 }
@@ -101,21 +101,35 @@ float lightVisibility(vec3 start, vec3 end, int index) {
     return 1.0 - blocked;
 }
 
-// Integrate each lamp only inside its influence sphere. The edge has zero intensity and slope.
-vec3 pointLightFog(vec3 direction, float distance) {
+vec3 shaftLight(vec4 light) {
+    return light.a * light.rgb / max(0.08, max(light.r, max(light.g, light.b)));
+}
+
+float bakedDensity(vec3 light) {
+    float peak = max(light.r, max(light.g, light.b));
+    return mix(1.45, 0.38, smoothstep(0.035, 0.45, peak));
+}
+
+vec3 pointLightFog(vec3 direction, float distance, bool integrateBake, out float densityScale) {
+    densityScale = 1.0;
     float end = min(distance, SightRange);
     if (end <= 1.5 || FogDensity <= 0.0) return vec3(0.0);
     int samples = clamp(LightSamples, 2, 8);
     vec3 result = vec3(0.0);
-    if (UseBakedLight != 0) {
+    if (integrateBake && UseBakedLight != 0) {
         int steps = clamp(samples * 3, 10, 24);
         float stride = (end - 1.5) / float(steps);
         vec3 scattered = vec3(0.0);
+        float density = 0.0;
         for (int i = 0; i < steps; i++) {
             float t = (float(i) + 0.5) * stride;
-            scattered += bakedAt(direction * (1.5 + t)) * exp(-FogDensity * t);
+            vec4 light = bakedAt(direction * (1.5 + t));
+            density += bakedDensity(light.rgb);
+            scattered += (light.rgb + shaftLight(light)) * exp(-FogDensity * t);
         }
-        result = tintLight(scattered) * (1.4 * FogDensity * stride);
+        // Average extinction along the ray. Only the illuminated stretch clears.
+        densityScale = density / float(steps);
+        result = tintLight(scattered) * (1.85 * FogDensity * stride);
     }
     for (int index = 0; index < 64; ++index) {
         if (index >= LightCount) break;
@@ -152,6 +166,15 @@ vec3 pointLightFog(vec3 direction, float distance) {
     return result / (vec3(1.0) + result * 0.4);
 }
 
+vec3 pointLightFog(vec3 direction, float distance, out float densityScale) {
+    return pointLightFog(direction, distance, true, densityScale);
+}
+
+vec3 pointLightFog(vec3 direction, float distance) {
+    float unused;
+    return pointLightFog(direction, distance, unused);
+}
+
 vec3 surfaceLighting(vec3 surface, vec3 viewPosition, float depth) {
     vec3 normalVS = cross(dFdx(viewPosition), dFdy(viewPosition));
     normalVS *= inversesqrt(max(dot(normalVS, normalVS), 1e-20));
@@ -161,7 +184,7 @@ vec3 surfaceLighting(vec3 surface, vec3 viewPosition, float depth) {
     vec3 relative = viewToWorldSpaceDirection(viewPosition);
     vec3 incident = vec3(0.0);
     if (UseBakedLight != 0 && SurfaceLight > 0.5)
-        incident = tintLight(bakedAt(relative + normal * 0.5));
+        incident = tintLight(bakedAt(relative + normal * 0.5).rgb);
     for (int index = 0; index < 64; ++index) {
         if (index >= LightCount) break;
         if (index >= HandLightCount && SurfaceLight < 0.5) continue;
