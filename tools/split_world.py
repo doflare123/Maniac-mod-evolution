@@ -35,22 +35,25 @@ ARENAS = {
     5: ("fort", -21, -7, 4, 17, -4, 5),
 }
 
-# Inclusive block bounds for the hub, connected rooms, class halls and wiring.
+# The hub is stepped, with a beacon pyramid below the central floor.
 LOBBY = (
-    (-414, 36, -41, -348, 58, 21),
-    (-399, 36, -94, -359, 57, -40),
-    (-432, 39, -94, -397, 59, -51),
-    (-432, 40, 20, -413, 72, 47),
-    (-390, 39, -1, -359, 73, 51),
-    (-345, 40, 23, -330, 54, 67),
-    (-393, 40, -106, -337, 50, -96),
-    (-393, 40, -95, -300, 54, -57),
-    (-356, 40, -27, -320, 51, 10),
-    (-316, 41, -51, -305, 55, -10),
-    (-304, 48, -51, -289, 55, -10),
-    (-288, 49, -77, -279, 64, -26),
-    (-307, 41, 36, -305, 46, 41),
+    (-382, 37, -23, -374, 40, -15),
+    (-379, 41, -20, -377, 42, -18),
+    (-385, 43, -20, -371, 46, -18),
+    (-384, 43, -21, -372, 46, -17),
+    (-383, 43, -22, -373, 46, -16),
+    (-380, 43, -23, -376, 46, -15),
+    (-379, 43, -24, -377, 46, -14),
+    (-381, 47, -20, -375, 53, -18),
+    (-383, 60, 3, -372, 72, 45),    # Survivors
+    (-344, 41, 24, -333, 52, 66),   # Maniacs, including the rear wall
+    (-432, 42, 23, -415, 70, 44),   # Parkour
 )
+
+DISCARD = {"minecraft:" + name for name in (
+    "command_block", "repeating_command_block", "chain_command_block",
+    "redstone_wire", "repeater", "redstone_block", "dirt", "grass_block",
+)}
 
 
 def in_lobby(x, y, z):
@@ -79,8 +82,20 @@ def trim_lobby(section, x, z):
     if air == len(palette):
         palette.append(n.Compound({"Name": n.String("minecraft:air")}))
     indices[~mask.ravel()] = air
+    indices[np.isin(indices, [k for k,p in enumerate(palette) if p["Name"] in DISCARD])] = air
+    # Close the two floor recesses that previously opened into the wiring.
+    for bx, bz in ((-382, -21), (-381, -21), (-382, -17), (-381, -17)):
+        if x <= bx < x+16 and z <= bz < z+16 and y <= 43 < y+16:
+            quartz = next(k for k,p in enumerate(palette) if p["Name"] == "minecraft:quartz_block")
+            indices[(43-y)*256 + (bz-z)*16 + bx-x] = quartz
     if np.all(indices == air):
         return False
+    used, indices = np.unique(indices, return_inverse=True)
+    indices = indices.astype(np.uint64)
+    palette[:] = [palette[int(k)] for k in used]
+    if len(palette) == 1:
+        states.pop("data", None)
+        return True
     bits = max(4, (len(palette)-1).bit_length())
     per_word = 64//bits
     padded = np.pad(indices, (0, -4096 % per_word)).reshape(-1, per_word)
@@ -151,7 +166,8 @@ def split_chunk(tag, kind, x, z, i):
     for key in ("block_entities", "block_ticks", "fluid_ticks"):
         entries = tag.get(key, [])
         entries[:] = [e for e in entries if keep(e["y"] // 16)
-                      and (i or in_lobby(e["x"], e["y"], e["z"]))]
+                      and (i or (in_lobby(e["x"], e["y"], e["z"])
+                                 and e.get("id", e.get("i")) not in DISCARD))]
     for e in tag.get("block_entities", []):
         if "Command" in e:
             e["Command"] = n.String(route(e["Command"], i))
@@ -236,7 +252,7 @@ def update_save(dest):
         if mod["Mod"] == "chickenchunks":
             for entry in mod["ModForced"]:
                 blocks = entry["TickingBlocks"]
-                blocks[:] = [b for b in blocks if not owner(*(int(b[k])//16 for k in "XYZ"))]
+                blocks[:] = [b for b in blocks if in_lobby(*(int(b[k]) for k in "XYZ"))]
             mod["ModForced"][:] = [e for e in mod["ModForced"] if e["TickingBlocks"]]
     tickets.save()
 
@@ -300,7 +316,9 @@ def install_pack(source_data, data):
         "maniacrev phase 1"
     ] + play[split:])
     for name in ("game/give_items", "game/game_end", "game/start_game"):
-        lines = read(name).splitlines()
+        # The old redstone triggers would otherwise place blocks in the void.
+        lines = [line for line in read(name).splitlines()
+                 if not re.search(r"setblock (-329 43 -79|-360 43 -90|-373 47 -19) ", line)]
         if name == "game/game_end":
             lines.append("function maniac:arenas/release")
         write(name, ["execute in minecraft:overworld run " + line

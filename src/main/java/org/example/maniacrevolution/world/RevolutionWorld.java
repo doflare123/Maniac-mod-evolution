@@ -5,13 +5,18 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
 
@@ -32,8 +37,33 @@ public final class RevolutionWorld {
     private static final String MARKER = "data/maniacrev_revolution_v1";
     private static final String JOINED = "maniacrevLobbyVisited";
     private static final BlockPos SPAWN = new BlockPos(-379, 43, -19);
+    private static final BlockPos PARKOUR_ENTRY = new BlockPos(-378, 44, -15);
+    private static final BlockPos PARKOUR_EXIT = new BlockPos(-417, 44, 24);
+    private static final BlockPos PARKOUR_FINISH = new BlockPos(-416, 69, 43);
 
     private RevolutionWorld() {}
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void parkourButton(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()
+                || player.serverLevel() != player.server.overworld() || event.getHand() != InteractionHand.MAIN_HAND) return;
+        BlockPos pos = event.getPos();
+        boolean finish = pos.equals(PARKOUR_FINISH);
+        boolean exit = pos.equals(PARKOUR_EXIT);
+        if (!finish && !exit && !pos.equals(PARKOUR_ENTRY)) return;
+        var level = player.serverLevel();
+        var button = level.getBlockState(pos);
+        if (!button.is(Blocks.STONE_BUTTON) || button.getValue(BlockStateProperties.POWERED)
+                || !Files.isRegularFile(player.server.getWorldPath(LevelResource.ROOT).resolve(MARKER))) return;
+        // Earlier saves still have their original teleport and reward circuit.
+        if (level.getBlockState(exit ? pos.north(2) : pos.south(2)).is(Blocks.COMMAND_BLOCK)) return;
+        if (finish) {
+            player.server.getCommands().performPrefixedCommand(
+                    player.server.createCommandSourceStack().withEntity(player).withSuppressedOutput(),
+                    "maniacrev addmoney @s 50");
+        }
+        player.teleportTo(level, exit ? -377.5 : -416.5, 43, exit ? -18.5 : 25.5, 0, 0);
+    }
 
     @SubscribeEvent
     public static void beforeLevels(ServerAboutToStartEvent event) {
