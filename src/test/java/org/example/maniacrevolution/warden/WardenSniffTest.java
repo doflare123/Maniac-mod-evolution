@@ -16,7 +16,7 @@ public final class WardenSniffTest {
         check(!cycle.activate(101) && other.activate(101), "repeat blocked, Wardens independent");
         check(cycle.preparation(109) == 1 && cycle.duration(110) == 100, "exact activation boundary");
         check(cycle.duration(209) == 1 && cycle.duration(210) == 0, "five second action boundary");
-        check(cycle.cooldown(299) == 1 && !cycle.activate(299) && cycle.activate(300), "ten second cooldown from request");
+        check(cycle.cooldown(499) == 1 && !cycle.activate(499) && cycle.activate(500), "twenty second cooldown from request");
         var point = new WardenScentPoint(new Vec3(1, 0.06, 2), 1, 100);
         var quiet = new WardenScentPoint(point.position(), 0.25F, 100);
         check(point.brightness(100) == 1 && quiet.brightness(100) == 0.25F, "Shift weakens scent without hiding it");

@@ -208,15 +208,14 @@ public final class Scp173GameTests {
                         && blink.remaining(now + 10) == 6 && blink.remaining(now + 16) == 0,
                         "all affected survivors receive the same 0.8-second window selected before any eyes close");
             }
-            h.assertTrue(Math.abs(speed.getValue() / baseSpeed - 2.0) < 1e-8, "release immediately enables full speed");
+            h.assertTrue(Math.abs(speed.getValue() / baseSpeed - 1.5) < 1e-8, "release immediately enables full speed");
             Scp173GameplayManager.update(match);
             h.assertTrue(Scp173GameplayManager.blinking(downed), "forced blink persists for downed survivors");
             var before = statue.position();
             statue.setPos(before.add(0.25, 0, 0));
-            Scp173GameplayManager.recordMovement(statue, before);
             Scp173GameplayManager.update(match);
-            h.assertTrue(speed.getValue() < 2.0 * baseSpeed && speed.getValue() > 1.5 * baseSpeed,
-                    "accepted movement spends part of the speed bonus");
+            h.assertTrue(Math.abs(speed.getValue() / baseSpeed - 1.5) < 1e-8,
+                    "movement keeps the fixed speed bonus");
             h.succeed();
         } finally {
             Scp173GameplayManager.update(java.util.List.of());
@@ -255,9 +254,9 @@ public final class Scp173GameTests {
             Scp173GameplayManager.input(second, org.example.maniacrevolution.network.packets.Scp173InputPacket.Action.BLINK);
             h.assertTrue(Scp173GameplayManager.observers(statue) == 0 && !Scp173Manager.held(statue), "simultaneous eyes closed release statue");
             Scp173GameplayManager.update(players);
-            double speedAfterOneWatchedTick = 1.5 + 0.5 / Scp173AbilityState.MOMENTUM_TICKS;
+            double speedAfterOneWatchedTick = 1.5;
             h.assertTrue(Math.abs(statue.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).getValue()
-                    / baseSpeed - speedAfterOneWatchedTick) < 1e-8, "release applies base speed bonus plus one tick of momentum");
+                    / baseSpeed - speedAfterOneWatchedTick) < 1e-8, "release applies only the base speed bonus");
             DownedCapability.get(first).setState(DownedState.DOWNED);
             second.setGameMode(GameType.SPECTATOR);
             Scp173GameplayManager.update(players);
@@ -338,9 +337,23 @@ public final class Scp173GameTests {
                 h.assertTrue(Scp173CombatGeometry.target(statue) == null, "strike cannot pass through solid cover");
             } finally { h.getLevel().setBlockAndUpdate(cover, oldCover); }
             h.assertTrue(!Scp173Manager.held(statue) && Scp173CombatGeometry.target(statue) == observer, "fixture has an unheld statue aimed at a close target");
+            var initialPosition = statue.position();
+            var feet = statue.blockPosition().south();
+            var corner = java.util.List.of(feet, feet.east(), feet.east().above(), feet.south(), feet.south().above());
+            var original = corner.stream().map(h.getLevel()::getBlockState).toList();
             float health = observer.getHealth();
-            Scp173GameplayManager.input(statue, org.example.maniacrevolution.network.packets.Scp173InputPacket.Action.MELEE);
-            h.assertTrue(observer.getHealth() < health, "hand strike deals damage at normal reach");
+            try {
+                for (var block : corner) h.getLevel().setBlockAndUpdate(block,
+                        (block.equals(feet) ? Blocks.COBWEB : Blocks.STONE).defaultBlockState());
+                observer.setPos(Vec3.atBottomCenterOf(feet).add(0.18, 0, 0.18));
+                statue.setPos(observer.position().add(-0.49, 0, -0.65));
+                h.assertTrue(Scp173CombatGeometry.target(statue) == observer, "close target in a corner with cobweb only at feet");
+                Scp173GameplayManager.input(statue, org.example.maniacrevolution.network.packets.Scp173InputPacket.Action.MELEE);
+                h.assertTrue(observer.getHealth() < health, "corner strike deals damage");
+            } finally {
+                statue.setPos(initialPosition);
+                for (int i = 0; i < corner.size(); i++) h.getLevel().setBlockAndUpdate(corner.get(i), original.get(i));
+            }
             health = observer.getHealth();
             Scp173GameplayManager.input(statue, org.example.maniacrevolution.network.packets.Scp173InputPacket.Action.MELEE);
             h.assertTrue(observer.getHealth() == health, "repeated strike during cooldown does no damage");

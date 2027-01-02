@@ -18,7 +18,7 @@ public record WardenScentPacket(ResourceLocation dimension, long tick, int prepa
     public WardenScentPacket { points = List.copyOf(points); if (points.size() > MAX_POINTS) throw new IllegalArgumentException("scent budget"); }
     public boolean valid() {
         return dimension != null && tick >= 0 && preparation >= 0 && preparation <= 10 && duration >= 0 && duration <= 100
-                && cooldown >= 0 && cooldown <= 200 && !(preparation > 0 && duration > 0)
+                && cooldown >= 0 && cooldown <= org.example.maniacrevolution.warden.WardenSniffCycle.COOLDOWN && !(preparation > 0 && duration > 0)
                 && preparation <= cooldown && duration <= cooldown
                 && (duration > 0 || points.isEmpty()) && points.stream().allMatch(p -> p.valid() && p.tick() <= tick && tick - p.tick() < WardenScentPoint.LIFE);
     }

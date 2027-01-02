@@ -4,7 +4,7 @@ public final class WardenCombatRules {
     public static final int MELEE_CD = 100, WAVE_CD = 600, MIN_CHARGE = 4, MAX_CHARGE = 20, INPUT_LEASE = 60;
     public static final int MELEE_MISS_CD = 30;
     public static final float MELEE_DAMAGE = 9;
-    public static final double MELEE_RANGE = 3, MELEE_MARGIN = 0.15, WAVE_SPEED = 1, WAVE_RADIUS = 0.35;
+    public static final double MELEE_RANGE = 4, MELEE_MARGIN = 0.15, WAVE_SPEED = 1, WAVE_RADIUS = 0.35;
     private WardenCombatRules() {}
     public record Shot(int charge, float damage, double range, float strength) {}
     public static Shot shot(long charge) {

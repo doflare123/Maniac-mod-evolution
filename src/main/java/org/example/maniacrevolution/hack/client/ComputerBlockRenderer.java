@@ -170,7 +170,7 @@ public class ComputerBlockRenderer implements BlockEntityRenderer<ComputerBlockE
                 .endVertex();
     }
 
-    private void renderMonitorText(ComputerBlockEntity be,
+    public static void renderMonitorText(ComputerBlockEntity be,
                                    PoseStack poseStack, MultiBufferSource buffers,
                                    Direction facing) {
         float progress = be.getHackProgress();

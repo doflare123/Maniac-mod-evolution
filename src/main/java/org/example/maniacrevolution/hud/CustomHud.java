@@ -554,7 +554,8 @@ public class CustomHud implements IGuiOverlay {
             String cooldown = perk.getCooldownSeconds() + "с";
             drawCentered(gui, cooldown, x, y + 8, PERK_ICON_SIZE, 0xFFFFFFFF);
         } else if (DashPerk.ID.equals(perk.id())) {
-            int cells = DashMovement.COST / Stamina.CELL;
+            var profile = ClientStamina.profile(mc.player);
+            int cells = profile.normalized(profile.dash()) / Stamina.CELL;
             String cost = Integer.toString(cells);
             int color = ClientStamina.cells(mc.player) >= cells ? STAMINA_COLOR : 0xFFFF7777;
             gui.drawString(mc.font, cost, x + PERK_ICON_SIZE - mc.font.width(cost) - 1,

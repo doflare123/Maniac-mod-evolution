@@ -2,7 +2,7 @@ package org.example.maniacrevolution.warden;
 
 /** Tick-based, per-Warden ability timing. Cooldown begins when preparation begins. */
 public final class WardenSniffCycle {
-    public static final int PREPARATION = 10, DURATION = 100, COOLDOWN = 200;
+    public static final int PREPARATION = 10, DURATION = 100, COOLDOWN = 400;
     private long begin = -1;
     public boolean activate(long now) {
         if (cooldown(now) > 0) return false;

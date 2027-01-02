@@ -24,6 +24,8 @@ import java.util.List;
 public final class ClientParticleEffects {
     private static final DustParticleOptions FEAR_PARTICLE =
             new DustParticleOptions(new Vector3f(0.05F, 0.15F, 0.05F), 1.0F);
+    private static final List<Vec3> PERK_POINTS = new ArrayList<>();
+    public static List<Vec3> perkPoints() { return PERK_POINTS; }
     private static final List<FearWave> FEAR_WAVES = new ArrayList<>();
     private static final List<GuidingLight> GUIDING_LIGHTS = new ArrayList<>();
 
@@ -57,6 +59,7 @@ public final class ClientParticleEffects {
         }
 
         long now = minecraft.level.getGameTime();
+        PERK_POINTS.clear();
         Iterator<FearWave> waves = FEAR_WAVES.iterator();
         while (waves.hasNext()) {
             FearWave wave = waves.next();
@@ -73,7 +76,7 @@ public final class ClientParticleEffects {
             GuidingLight trail = trails.next();
             if (now >= trail.expiresAt) {
                 trails.remove();
-            } else if ((trail.expiresAt - now) % 2 == 0) {
+            } else {
                 spawnGuidingLight(minecraft, trail, now);
             }
         }
@@ -81,6 +84,7 @@ public final class ClientParticleEffects {
 
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        PERK_POINTS.clear();
         FEAR_WAVES.clear();
         GUIDING_LIGHTS.clear();
     }
@@ -98,6 +102,7 @@ public final class ClientParticleEffects {
             double x = wave.center.x + Math.cos(angle) * radius;
             double z = wave.center.z + Math.sin(angle) * radius;
             double y = wave.center.y + 0.5 + (i % 4 == 0 ? 0.8 : 0.0);
+            PERK_POINTS.add(new Vec3(x, y, z));
             minecraft.level.addParticle(FEAR_PARTICLE, x, y, z, 0.0, 0.01, 0.0);
         }
 
@@ -124,11 +129,13 @@ public final class ClientParticleEffects {
         Vec3 step = direction.scale(1.0 / points);
         for (int i = 0; i <= points; i++) {
             Vec3 point = start.add(step.scale(i));
+            PERK_POINTS.add(point);
+            if ((trail.expiresAt - now) % 2 != 0) continue;
             minecraft.level.addParticle(i % 3 == 0 ? ParticleTypes.END_ROD : ParticleTypes.FLAME,
                     point.x, point.y, point.z, 0.0, 0.0, 0.0);
         }
 
-        if (now % 4 == 0) {
+        if ((trail.expiresAt - now) % 2 == 0 && now % 4 == 0) {
             minecraft.level.addParticle(ParticleTypes.HEART,
                     target.getX(), target.getY() + 2.0, target.getZ(), 0.0, 0.02, 0.0);
         }

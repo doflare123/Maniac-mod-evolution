@@ -15,6 +15,9 @@ import net.minecraftforge.fml.common.Mod;
 import org.example.maniacrevolution.Maniacrev;
 import org.example.maniacrevolution.network.packets.StaminaSyncPacket;
 import org.example.maniacrevolution.stamina.Stamina;
+import org.example.maniacrevolution.stamina.StaminaProfile;
+import org.example.maniacrevolution.data.ClientGameState;
+import org.example.maniacrevolution.data.ClientPlayerData;
 import org.example.maniacrevolution.stamina.StaminaMovement;
 import org.lwjgl.glfw.GLFW;
 
@@ -67,11 +70,18 @@ public final class ClientStamina {
                 && StaminaMovement.usesStamina(mc.player);
     }
 
+    public static StaminaProfile profile(LocalPlayer current) {
+        return StaminaProfile.active(ClientGameState.getPhase(),
+                current.getTeam() == null ? null : current.getTeam().getName(), ClientPlayerData.getManiacClassId());
+    }
+
     public static boolean tryLocalJump(Player entity) {
         if (!(entity instanceof LocalPlayer current) || !StaminaMovement.usesStamina(current)) return true;
         if (PlayerLocomotionAnimations.isDashing(current)) return false;
         usePlayer(current);
-        if (amount < Stamina.CELL) {
+        var profile = profile(current);
+        int cost = profile.normalized(profile.jump());
+        if (amount < cost) {
             if (!jumpDenialShown) {
                 jumpDenialShown = true;
                 showDenial();
@@ -79,7 +89,7 @@ public final class ClientStamina {
             return false;
         }
         // Vanilla movement carries the jump and the server synchronizes its actual cost.
-        amount -= Stamina.CELL;
+        amount -= cost;
         if (amount == 0) needsSprintRelease = true;
         return true;
     }

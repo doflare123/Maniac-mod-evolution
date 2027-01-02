@@ -28,9 +28,9 @@ public final class Scp173BlinkState {
     }
     public boolean forcedBlinking(long now) { return forced && remaining(now) > 0; }
     public void tick(long now, boolean looking) {
-        pressure = Math.max(0, Math.min(1, pressure + (looking ? 1 : -1) / 300.0));
+        pressure = Math.max(0, Math.min(1, pressure + (looking ? 1 : -1) / 500.0));
         if (remaining(now) > 0) return;
-        meter = Math.max(0, meter - (1 + 5 * pressure) / 120.0);
+        meter = Math.max(0, meter - (1 + pressure) / 200.0);
         if (meter < 1.0e-9) blink(now);
     }
 }

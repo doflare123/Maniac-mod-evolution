@@ -43,11 +43,11 @@ public final class StaminaTest {
 
     private static void verifyManiacSprint() {
         var stamina = new Stamina(Stamina.MAX);
-        for (int i = 0; i < 124; i++) stamina.tick(true, true, false, Stamina.MANIAC_SPRINT_DRAIN, 3);
+        for (int i = 0; i < 124; i++) stamina.tick(true, true, false, StaminaProfile.MANIAC);
         check(stamina.amount() == 8, "Maniac has one tick left after 124 ticks");
-        stamina.tick(true, true, false, Stamina.MANIAC_SPRINT_DRAIN, 3);
+        stamina.tick(true, true, false, StaminaProfile.MANIAC);
         check(stamina.amount() == 0, "Maniac sprint lasts 6.25 seconds");
-        for (int i = 0; i < 20; i++) stamina.tick(false, true, false, Stamina.MANIAC_SPRINT_DRAIN, 3);
+        for (int i = 0; i < 20; i++) stamina.tick(false, true, false, StaminaProfile.MANIAC);
         check(stamina.amount() == 60, "Maniac recovers 60 points per second walking");
         stamina.restore();
         check(stamina.amount() == Stamina.MAX, "Restore fills the entire reserve");
@@ -57,17 +57,30 @@ public final class StaminaTest {
 
     private static void verifyWardenSprint() {
         var stamina = new Stamina(Stamina.MAX);
-        for (int i = 0; i < 99; i++) stamina.tick(true, true, false, Stamina.WARDEN_SPRINT_DRAIN);
-        check(stamina.amount() == 10, "Warden has one sprint tick left after 99 ticks");
-        stamina.tick(true, true, false, Stamina.WARDEN_SPRINT_DRAIN);
-        check(stamina.amount() == 0, "Warden sprint empties the shared reserve after five seconds");
-
-        stamina = new Stamina(Stamina.MAX);
-        check(stamina.spendJump() && stamina.spend(DashMovement.COST), "Warden pays the shared jump and dash costs");
-        for (int i = 0; i < 70; i++) stamina.tick(true, true, false, Stamina.WARDEN_SPRINT_DRAIN);
-        check(stamina.amount() == 0, "Jump and dash leave seven cells for Warden sprint");
-        stamina.tick(false, true, false, Stamina.WARDEN_SPRINT_DRAIN);
-        check(stamina.amount() == 1, "Warden uses the shared recovery rate after sprinting");
+        var profile = StaminaProfile.active(1, "maniac", 9);
+        check(profile == StaminaProfile.WARDEN && profile.runSeconds() == 6
+                && profile.walkSeconds() == 8 && profile.standSeconds() == 6, "Warden card timings");
+        check(StaminaProfile.active(1, "survivors", 9) == StaminaProfile.DEFAULT
+                && StaminaProfile.active(0, "maniac", 9) == StaminaProfile.MANIAC, "Match-only Warden profile");
+        check(StaminaProfile.maniac(13) == StaminaProfile.STATUE
+                && StaminaProfile.STATUE.equals(StaminaProfile.MANIAC), "Statue retains maniac balance");
+        for (int i = 0; i < 119; i++) stamina.tick(true, true, false, profile);
+        check(stamina.amount() > 0, "One sprint tick left");
+        stamina.tick(true, true, false, profile);
+        check(stamina.amount() == 0, "Warden runs six seconds");
+        stamina.tick(false, true, false, profile);
+        check(stamina.amount() == 6, "Walking immediately restores stamina");
+        for (int i = 1; i < 159; i++) stamina.tick(false, true, false, profile);
+        check(stamina.amount() < Stamina.MAX, "One walking tick left");
+        stamina.tick(false, true, false, profile);
+        check(stamina.amount() == Stamina.MAX, "Eight second walking refill");
+        check(stamina.spendJump() && stamina.spend(DashMovement.COST), "Shared jump and dash costs");
+        for (int i = 0; i < 84; i++) stamina.tick(true, true, false, profile);
+        check(stamina.amount() == 0, "Jump and dash leave seven cells");
+        for (int i = 0; i < 119; i++) stamina.tick(false, true, true, profile);
+        check(stamina.amount() < Stamina.MAX, "One standing tick left");
+        stamina.tick(false, true, true, profile);
+        check(stamina.amount() == Stamina.MAX, "Six second standing refill");
     }
 
     private static void verifyStationaryRecovery() {

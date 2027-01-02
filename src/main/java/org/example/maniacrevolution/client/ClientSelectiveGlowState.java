@@ -33,6 +33,9 @@ public final class ClientSelectiveGlowState {
     private ClientSelectiveGlowState() {
     }
 
+    public static boolean hasHighlights() { return !FRAME_FLAGS.isEmpty(); }
+    public static boolean highlighted(Entity entity) { return FRAME_FLAGS.containsKey(entity); }
+
     public static void setGlow(ResourceLocation dimension, UUID entityUuid, int entityId, boolean enabled) {
         TargetKey key = new TargetKey(dimension, entityUuid);
         ACTIVE.keySet().removeIf(existing -> existing.entityUuid.equals(entityUuid));

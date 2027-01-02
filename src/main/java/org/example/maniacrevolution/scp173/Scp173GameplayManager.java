@@ -39,7 +39,7 @@ public final class Scp173GameplayManager {
         ResourceKey<Level> dimension;
         final Scp173AbilityState state = new Scp173AbilityState();
         long lightUntil, impactUntil, clock, nextScrape;
-        boolean jumpOwned, moved;
+        boolean jumpOwned;
         Vec3 lastPosition;
         Statue(ServerPlayer p) {
             player = p; dimension = p.level().dimension(); lastPosition = p.position(); clock = p.level().getGameTime();
@@ -62,7 +62,6 @@ public final class Scp173GameplayManager {
             // a player's decision to remove armor. Remap deadlines if the new world's clock differs.
             old.state.changeClock(old.clock, p.level().getGameTime());
             old.dimension = p.level().dimension(); old.lightUntil = old.impactUntil = old.nextScrape = 0; old.lastPosition = p.position();
-            old.moved = false;
         }
         if (old == null) { old = new Statue(p); STATUES.put(p.getUUID(), old); }
         old.clock = p.level().getGameTime();
@@ -91,14 +90,6 @@ public final class Scp173GameplayManager {
     private static boolean isSurvivor(ServerPlayer p) {
         return p.isAlive() && p.getTeam() != null && "survivors".equals(p.getTeam().getName())
                 && PlayerModeUtil.isSurvivalOrAdventure(p);
-    }
-
-    static void recordMovement(ServerPlayer p, Vec3 before) {
-        var s = STATUES.get(p.getUUID());
-        if (s == null || s.player != p || s.dimension != p.level().dimension() || p.isPassenger()) return;
-        var delta = p.position().subtract(before);
-        if (delta.horizontalDistanceSqr() > 1.0e-8 || (p.isSwimming() && Math.abs(delta.y) > 1.0e-4))
-            s.moved = true;
     }
 
     private static void updateSpeed(Statue s, boolean held) {
@@ -245,12 +236,11 @@ public final class Scp173GameplayManager {
             var statue = STATUES.get(p.getUUID());
             if (statue != null) {
                 int watching = observers(p);
-                if (statue.state.tick(watching, statue.moved)) {
+                if (statue.state.tick(watching)) {
                     p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), ModSounds.SCP173_SCRAPE.get(),
                             SoundSource.PLAYERS, 1.25F, 0.7F);
                     statue.nextScrape = statue.clock + 20;
                 }
-                statue.moved = false;
                 updateSpeed(statue, watching > 0);
                 // Moving a rigid statue makes sound, including externally forced motion.
                 if (p.level().getGameTime() >= statue.nextScrape && p.position().distanceToSqr(statue.lastPosition) > 0.0025 && p.onGround()) {

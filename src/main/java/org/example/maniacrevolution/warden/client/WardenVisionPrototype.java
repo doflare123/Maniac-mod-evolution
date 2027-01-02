@@ -5,6 +5,10 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.client.Minecraft;
+import org.example.maniacrevolution.client.ClientParticleEffects;
+import org.example.maniacrevolution.client.ClientSelectiveGlowState;
+import org.example.maniacrevolution.hack.client.ComputerBlockRenderer;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -402,7 +406,7 @@ public final class WardenVisionPrototype {
             else WORLD_DEPTH.invalidate();
             frustum = new net.minecraft.client.renderer.culling.Frustum(view, projection);
             frustum.prepare(camera.x, camera.y, camera.z);
-            if (!PULSES.isEmpty() || !RINGS.isEmpty())
+            if (!PULSES.isEmpty() || !RINGS.isEmpty() || ClientSelectiveGlowState.hasHighlights())
                 DYNAMIC.capture(Minecraft.getInstance(), surfaces, event.getPartialTick());
             else DYNAMIC.clear();
             if (WardenSniffClient.readyForCapture())
@@ -444,7 +448,8 @@ public final class WardenVisionPrototype {
     }
 
     private static boolean hasVisuals() {
-        return !PULSES.isEmpty() || !ECHOES.isEmpty() || !NOISE_ECHOES.isEmpty() || !RINGS.isEmpty()
+        return ClientSelectiveGlowState.hasHighlights() || !ClientParticleEffects.perkPoints().isEmpty()
+                || !PULSES.isEmpty() || !ECHOES.isEmpty() || !NOISE_ECHOES.isEmpty() || !RINGS.isEmpty()
                 || WardenSniffClient.renderable();
     }
 
@@ -508,7 +513,8 @@ public final class WardenVisionPrototype {
                 RenderSystem.depthMask(false); RenderSystem.enableBlend(); RenderSystem.defaultBlendFunc();
                 BUFFERS.draw(WardenSceneBuffers.Layer.SCENT, matrix, projection);
             }
-            RenderSystem.disableDepthTest(); // Only immutable echoes bypass occlusion.
+            drawMonitors(matrix, mc.isPaused() ? clock : clock + partialTick);
+            RenderSystem.disableDepthTest(); // Echoes and explicit viewer-specific outlines only.
             BUFFERS.draw(WardenSceneBuffers.Layer.ECHOES, matrix, echoProjection(projection));
             WardenVisionPerformance.record(WardenVisionPerformance.Stage.DRAW, drawStart);
         } finally {
@@ -525,6 +531,26 @@ public final class WardenVisionPrototype {
             modelView.popPose();
             RenderSystem.applyModelViewMatrix();
         }
+    }
+
+    private static void drawMonitors(Matrix4f matrix, double now) {
+        if (PULSES.isEmpty() || DYNAMIC.monitors().isEmpty()) return;
+        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        var pose = new PoseStack();
+        pose.mulPoseMatrix(matrix);
+        boolean drawn = false;
+        for (var computer : DYNAMIC.monitors()) {
+            var pos = computer.getBlockPos();
+            if (computer.isRemoved() || brightness(Vec3.atCenterOf(pos), now) <= 0.01F) continue;
+            var facing = computer.getBlockState().getOptionalValue(BlockStateProperties.HORIZONTAL_FACING)
+                    .orElse(net.minecraft.core.Direction.NORTH);
+            pose.pushPose();
+            pose.translate(pos.getX(), pos.getY(), pos.getZ());
+            ComputerBlockRenderer.renderMonitorText(computer, pose, buffers, facing);
+            pose.popPose();
+            drawn = true;
+        }
+        if (drawn) buffers.endBatch();
     }
 
     private static void prepareBuffers(double now) {
@@ -556,6 +582,8 @@ public final class WardenVisionPrototype {
             });
         }
         BUFFERS.upload(WardenSceneBuffers.Layer.POINTS, buffer -> {
+            for (var point : ClientParticleEffects.perkPoints())
+                dot(buffer, point, 1F, 0.78F, 0.22F, 1F, 0.065);
             pointFaces(buffer, surfaces.flatFaces(), now, null);
             pointFaces(buffer, DYNAMIC.blocks(), now, null);
             // Native world depth occludes these distant patches; never expand the main cache cube.
@@ -579,6 +607,11 @@ public final class WardenVisionPrototype {
             })) dot(buffer, point.position(), 0.2F, 0.95F, 0.85F, point.alpha());
         });
         BUFFERS.upload(WardenSceneBuffers.Layer.ECHOES, buffer -> {
+            for (var mesh : DYNAMIC.creatureMeshes()) {
+                if (!ClientSelectiveGlowState.highlighted(mesh.entity())) continue;
+                for (var face : mesh.faces()) for (var point : face.points())
+                    dot(buffer, point, 1F, 0.78F, 0.22F, 0.95F);
+            }
             for (var echo : NOISE_ECHOES) {
                 float alpha = echo.brightness(Vec3.ZERO, now);
                 if (alpha > 0.01F) for (var point : echo.points()) dot(buffer, point, 0.15F, 0.45F, 1, alpha);

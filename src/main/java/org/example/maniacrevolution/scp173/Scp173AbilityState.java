@@ -7,26 +7,21 @@ public final class Scp173AbilityState {
     public static final int MELEE_COOLDOWN_TICKS = 100;
     public static final int MELEE_MISS_COOLDOWN_TICKS = 30;
     public static final int MOMENTUM_TICKS = 160;
-    private static final int MOMENTUM_LOSS_PER_TICK = MOMENTUM_TICKS / 40;
     private double lightCooldown, observation;
-    private int tension, momentum;
+    private int tension;
     private long meleeUntil;
-    public boolean tick(int observers, boolean moved) {
+    public boolean tick(int observers) {
         lightCooldown = Math.max(0, lightCooldown - (1 + 0.2 * observers));
-        if (observers == 0) {
-            if (moved) momentum = Math.max(0, momentum - MOMENTUM_LOSS_PER_TICK);
-            return false;
-        }
+        if (observers == 0) return false;
         observation = Math.min(1200, observation + 1 + 0.15 * observers);
-        momentum = Math.min(MOMENTUM_TICKS, momentum + 1);
         return tension < TENSION_TICKS && ++tension == TENSION_TICKS;
     }
     public int tension() { return tension; }
     public static int tensionBlinkTicks(int observers) {
         return observers >= 2 ? MULTI_OBSERVER_BLINK_TICKS : Scp173BlinkState.DURATION;
     }
-    public int momentum() { return momentum; }
-    public double movementBonus() { return 0.5 + 0.5 * momentum / MOMENTUM_TICKS; }
+    public int momentum() { return 0; /* reserved packet field */ }
+    public double movementBonus() { return 0.5; }
     public boolean useTension() {
         if (tension < TENSION_TICKS) return false;
         tension = 0;

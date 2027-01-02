@@ -5,14 +5,9 @@ public final class Stamina {
     // Survivor walking recovery restores one point per tick.
     public static final int CELL = 5 * 20;
     public static final int MAX = CELLS * CELL;
-    static final int SPRINT_DRAIN = 2;
-    static final int MANIAC_SPRINT_DRAIN = 8;
-    static final int WARDEN_SPRINT_DRAIN = MAX / (5 * 20);
-    private static final int RECOVERY_SCALE = 100;
-    private static final int STATIONARY_RECOVERY_BONUS = 15;
-
     private int amount;
-    private int recoveryRemainder;
+    private int recoveryRemainder, drainRemainder;
+    private StaminaProfile lastProfile;
 
     public Stamina(int amount) {
         this.amount = Math.max(0, Math.min(MAX, amount));
@@ -20,7 +15,7 @@ public final class Stamina {
 
     public void restore() {
         amount = MAX;
-        recoveryRemainder = 0;
+        drainRemainder = recoveryRemainder = 0;
     }
 
     public int amount() {
@@ -28,20 +23,25 @@ public final class Stamina {
     }
 
     public void tick(boolean sprinting, boolean recovering, boolean stationary) {
-        tick(sprinting, recovering, stationary, SPRINT_DRAIN);
+        tick(sprinting, recovering, stationary, StaminaProfile.DEFAULT);
     }
 
-    void tick(boolean sprinting, boolean recovering, boolean stationary, int sprintDrain) {
-        tick(sprinting, recovering, stationary, sprintDrain, 1);
-    }
-
-    void tick(boolean sprinting, boolean recovering, boolean stationary, int sprintDrain, int recoveryRate) {
+    // Keep the shared 1000-point save, HUD and statistics scale, carrying fractional ticks exactly.
+    void tick(boolean sprinting, boolean recovering, boolean stationary, StaminaProfile profile) {
+        if (lastProfile != profile) {
+            lastProfile = profile;
+            drainRemainder = recoveryRemainder = 0;
+        }
         if (sprinting) {
-            amount = Math.max(0, amount - sprintDrain);
+            int drain = drainRemainder + MAX * profile.drain();
+            amount = Math.max(0, amount - drain / profile.capacity());
+            drainRemainder = amount > 0 ? drain % profile.capacity() : 0;
         } else if (recovering && amount < MAX) {
-            int recovery = recoveryRemainder + recoveryRate * (RECOVERY_SCALE + (stationary ? STATIONARY_RECOVERY_BONUS : 0));
-            amount = Math.min(MAX, amount + recovery / RECOVERY_SCALE);
-            recoveryRemainder = amount < MAX ? recovery % RECOVERY_SCALE : 0;
+            int recovery = recoveryRemainder + MAX * (stationary ? profile.standing() : profile.walking());
+            int scale = 100 * profile.capacity();
+            amount = Math.min(MAX, amount + recovery / scale);
+            recoveryRemainder = amount < MAX ? recovery % scale : 0;
+            if (amount == MAX) drainRemainder = 0;
         }
     }
 
