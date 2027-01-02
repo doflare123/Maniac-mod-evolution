@@ -93,21 +93,15 @@ public class CharactersPage extends GuidePage {
             s.add(new ExtraHeader("§e§l📱 Планшет агента"));
             s.add(new ExtraText(
                     "Агент использует планшет для просмотра заказов и взаимодействия с магазином."));
-            s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/agent47_tablet.png", 400, 220,
-                    "Планшет — основной инструмент агента"));
-            s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/agent_hunt.png", 400, 220,
-                    "Вкладка охоты: показывает текущую цель"));
-            s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/agent_shop.png", 400, 220,
-                    "Открытое меню магазина"));
+            s.add(new ExtraText("Откройте планшет правой кнопкой мыши. Баланс монет указан сверху."));
+            s.add(new ExtraText("В «Досье» проверьте фотографию и анкету цели. Если цель ещё не назначена, дождитесь новой директивы."));
+            s.add(new ExtraText("Во вкладке «Арсенал» нажмите на карточку предмета, чтобы купить его за монеты."));
             s.add(new ExtraSpacer(6));
             s.add(new ExtraHeader("§e§l👁 Вид со стороны цели"));
             s.add(new ExtraText(
                     "Когда вы получаете метку цели, на вашем экране появляется следующий элемент:"));
             s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/agent_effect.png", 400, 220,
+                    "guide/mechanics/characters/agent_effect.png", 395, 122,
                     "Так выглядит экран у цели при получении метки"));
             registerExtraSections("agent", s);
         }
@@ -116,11 +110,9 @@ public class CharactersPage extends GuidePage {
         {
             List<ExtraSection> s = new ArrayList<>();
             s.add(new ExtraHeader("§e§l⚡ Генератор Фредди"));
+            s.add(new ExtraText("Заряд генератора показан в процентах справа вверху. При заряде 20% и ниже индикатор мигает красным."));
             s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/generator_fnaf.png", 300, 150,
-                    "Индикатор заряда генератора — правый угол экрана"));
-            s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/generator.png", 400, 220,
+                    "guide/mechanics/characters/generator.png", 336, 250,
                     "Как выглядит генератор Фредди в мире"));
             registerExtraSections("freddy_bear", s);
         }
@@ -133,9 +125,7 @@ public class CharactersPage extends GuidePage {
                     "Как понять, что на вас была наложена чума и какой прогресс болезни? " +
                             "Посмотрите на своё здоровье: полоска будет заполняться §aзелёным цветом§r — " +
                             "это индикатор того, сколько ещё нужно до получения урона."));
-            s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/plague.png", 400, 180,
-                    "Зелёный прогресс на полоске HP = накопленная чума"));
+            s.add(new ExtraText("Смотрите на левую шкалу внизу экрана. Зелёный участок поверх красного показывает заражение, а не запас дополнительного здоровья."));
             registerExtraSections("plague_doctor", s);
         }
 
@@ -147,7 +137,7 @@ public class CharactersPage extends GuidePage {
                     "Не знаете где находятся зельеварки? Не проблема — " +
                             "алхимику они подсвечиваются на протяжении всей игры."));
             s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/alch.png", 400, 220,
+                    "guide/mechanics/characters/alch.png", 366, 228,
                     "Подсветка зельеварок на карте"));
             registerExtraSections("alchemist", s);
         }
@@ -160,12 +150,8 @@ public class CharactersPage extends GuidePage {
                     "Пульс при открытии планшета показывает состояние выживших: " +
                             "§cчем быстрее ритм сердца — тем меньше у игрока HP§r. " +
                             "Если HP ниже 50%, вы можете отследить игрока и прийти к нему на помощь."));
-            s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/medic_tablet.png", 400, 220,
-                    "Планшет доктора с пульсом игроков"));
-            s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/medic_interface.png", 400, 220,
-                    "Полный интерфейс доктора"));
+            s.add(new ExtraText("Выберите выжившего в списке пациентов. Рядом с именем указан процент здоровья, а на мониторе видна кардиограмма."));
+            s.add(new ExtraText("Когда у выбранного игрока меньше половины здоровья, нажмите «Отследить». Наблюдателей отслеживать нельзя."));
             registerExtraSections("doctor", s);
         }
 
@@ -175,9 +161,7 @@ public class CharactersPage extends GuidePage {
             s.add(new ExtraHeader("§e§l⚠ Система зависимости"));
             s.add(new ExtraText(
                     "§cОсторожно, вы зависимый! Следите за своим состоянием."));
-            s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/addiction.png", 400, 180,
-                    "Шкала зависимости"));
+            s.add(new ExtraText("Шкала в форме шприца находится над панелью. Возьмите шприц в основную руку. Ярко-зелёная часть покажет, насколько уменьшится зависимость."));
             s.add(new ExtraSpacer(6));
             s.add(new ExtraHeader("§e§lСтадии ломки"));
             s.add(new ExtraText("§70 стадия§r — точка отсчёта, никакого эффекта."));
@@ -235,7 +219,7 @@ public class CharactersPage extends GuidePage {
             s.add(new ExtraText("§7Кокон имеет запас прочности. Над ним отображается красная полоска: чем меньше прочности осталось, тем больше красная часть заменяется бордовой."));
             s.add(new ExtraText("§7Если кокон разрушить вовремя, выживший возвращается из испытания. Если команда игнорирует кокон, игрок остаётся один на один с испытанием и рискует получить тяжёлые последствия."));
             s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/nightmare/cocoon.png", 420, 220,
+                    "guide/mechanics/characters/cocoon.png", 237, 250,
                     "Кокон"));
 
             s.add(new ExtraSpacer(6));
@@ -244,7 +228,7 @@ public class CharactersPage extends GuidePage {
             s.add(new ExtraText("§7Чтобы нанести урон кокону, игрок с иглой запускает мини-игру. Нужно провести линию по ломаному маршруту. Если точность ниже требуемого порога, урон не засчитывается."));
             s.add(new ExtraText("§7Если рука соскочила, линия тоже уходит с маршрута, и это снижает точность. Не пытайтесь прожимать иглу в панике: промах тратит время команды и может стоить спасения."));
             s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/nightmare/needle_minigame.png", 420, 220,
+                    "guide/mechanics/characters/needle_minigame.png", 400, 236,
                     "Мини-игра иглы"));
 
             s.add(new ExtraSpacer(6));
@@ -252,16 +236,16 @@ public class CharactersPage extends GuidePage {
             s.add(new ExtraText("§7Испытание начинается, когда рассудок выжившего падает до критического состояния. Внутри испытания игрок должен выполнить цель за ограниченное время, пока команда снаружи пытается открыть кокон."));
             s.add(new ExtraText("§7Испытания разделяют команду: один игрок занят выживанием внутри кошмара, остальные должны решить, спасать его иглой или продолжать основные задачи карты."));
             s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/nightmare/maze.png", 420, 220,
+                    "guide/mechanics/characters/nightmare/maze.png", 400, 198,
                     "Испытание 1"));
             s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/nightmare/area.png", 420, 220,
+                    "guide/mechanics/characters/nightmare/area.png", 400, 192,
                     "Испытание 2"));
             s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/nightmare/race.png", 420, 220,
+                    "guide/mechanics/characters/nightmare/race.png", 400, 215,
                     "Испытание 3"));
             s.add(new ExtraImageCaption(
-                    "guide/mechanics/characters/nightmare/chudic.png", 420, 220,
+                    "guide/mechanics/characters/nightmare/chudic.png", 400, 212,
                     "Сущности, которая появляется на дороге смерти"));
             registerExtraSections("keeper_of_nightmares", s);
         }
@@ -406,12 +390,12 @@ public class CharactersPage extends GuidePage {
             this.path = path; this.imgW = imgW; this.imgH = imgH; this.caption = caption;
         }
 
-        @Override int height(net.minecraft.client.gui.Font f, int w) { return imgH + 6 + 13; }
+        @Override int height(net.minecraft.client.gui.Font f, int w) { return imgH * Math.min(imgW, w) / imgW + 6 + 13; }
 
         @Override
         int render(GuiGraphics gui, net.minecraft.client.gui.Font f, int x, int y, int maxWidth) {
             int w = Math.min(imgW, maxWidth);
-            int h = imgW > maxWidth ? (int)(imgH * ((float) maxWidth / imgW)) : imgH;
+            int h = imgH * w / imgW;
             int imgX = x + (maxWidth - w) / 2;
 
             ResourceLocation tex = new ResourceLocation("maniacrev", "textures/gui/" + path);

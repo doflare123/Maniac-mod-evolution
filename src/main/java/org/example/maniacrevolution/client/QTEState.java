@@ -101,6 +101,25 @@ public class QTEState {
             g.pose().translate(-cx, -cy, 0.0f);
         }
 
+        String keyLabel = isPunishMode ? getEnglishKeyName(punishKey) : getEnglishKeybindName(requiredKey);
+        drawCheck(g, cx, cy, greenZoneSize, critZoneSize, shrinkProgress, "Press: " + keyLabel);
+        g.pose().popPose();
+    }
+
+    public static final int GUIDE_HEIGHT = BOX_SIZE + LABEL_SPACE + 8;
+
+    public static void renderGuideExample(GuiGraphics g, int cx, int top) {
+        // Slow the demonstration down and pause at the critical zone.
+        int duration = BASE_QTE_DURATION * 3;
+        float progress = Math.min(net.minecraft.Util.getMillis() % (duration + 600) / (float) duration,
+                1f - BASE_CRIT_ZONE_SIZE / (float) BOX_SIZE);
+        drawCheck(g, cx, top + LABEL_SPACE + BOX_SIZE / 2, BASE_GREEN_ZONE_SIZE, BASE_CRIT_ZONE_SIZE,
+                progress, getEnglishKeybindName(0));
+    }
+
+    private static void drawCheck(GuiGraphics g, int cx, int cy, int greenZoneSize, int critZoneSize,
+                                  float shrinkProgress, String display) {
+        Minecraft mc = Minecraft.getInstance();
         int boxX = cx - BOX_SIZE / 2;
         int boxY = cy - BOX_SIZE / 2;
 
@@ -139,20 +158,15 @@ public class QTEState {
         int shrinkY = cy - currentSize / 2;
         int thickness = 4;
         // Цвет рамки: красный → жёлтый когда приближается к зелёной зоне
-        int frameColor = getFrameColor(currentSize);
+        int frameColor = getFrameColor(currentSize, greenZoneSize);
         g.fill(shrinkX,               shrinkY,                   shrinkX + currentSize, shrinkY + thickness,      frameColor);
         g.fill(shrinkX,               shrinkY + currentSize - thickness, shrinkX + currentSize, shrinkY + currentSize, frameColor);
         g.fill(shrinkX,               shrinkY,                   shrinkX + thickness,   shrinkY + currentSize,    frameColor);
         g.fill(shrinkX + currentSize - thickness, shrinkY,       shrinkX + currentSize, shrinkY + currentSize,    frameColor);
 
         // Текст: какую кнопку нажать
-        String keyLabel = isPunishMode
-                ? getEnglishKeyName(punishKey)
-                : getEnglishKeybindName(requiredKey);
-        String display = "Press: " + keyLabel;
         int textW = mc.font.width(display);
         g.drawString(mc.font, display, cx - textW / 2, boxY - LABEL_SPACE, 0xFFFFFF);
-        g.pose().popPose();
     }
 
     /**
@@ -289,7 +303,7 @@ public class QTEState {
     }
 
     /** Цвет сжимающейся рамки: красный → жёлтый по мере приближения к зелёной зоне */
-    private int getFrameColor(int currentSize) {
+    private static int getFrameColor(int currentSize, int greenZoneSize) {
         float distRatio = Math.abs(currentSize - greenZoneSize) / (float)(BOX_SIZE - greenZoneSize);
         distRatio = Math.min(1f, distRatio);
         // 1.0 = далеко = красный, 0.0 = близко = жёлтый

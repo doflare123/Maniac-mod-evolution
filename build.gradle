@@ -230,7 +230,64 @@ tasks.register('verifyAtmosphereBenchmark', JavaExec) {
     mainClass = 'org.example.maniacrevolution.atmosphere.client.BenchmarkPlanTest'
 }
 
+// Keep full-resolution artwork in the repository. Only the packaged GUI needs thumbnails.
+def guideGui = 'assets/maniacrev/textures/gui'
+def guideImages = fileTree("src/main/resources/${guideGui}") {
+    include 'frescos/*.png', 'maps/*.png', 'guide/**/*.png'
+    exclude 'guide/before_start_game/**', 'guide/start_game/**', 'guide/in_game/**',
+            'guide/maps/computers.png', 'guide/mechanics/alch.png', 'guide/mechanics/qte.png',
+            'guide/mechanics/characters/agent47_tablet.png',
+            'guide/mechanics/characters/agent_hunt.png',
+            'guide/mechanics/characters/agent_shop.png',
+            'guide/mechanics/characters/generator_fnaf.png',
+            'guide/mechanics/characters/plague.png',
+            'guide/mechanics/characters/medic_tablet.png',
+            'guide/mechanics/characters/medic_interface.png',
+            'guide/mechanics/characters/addiction.png',
+            'guide/mechanics/characters/death_race.png', 'guide/mechanics/characters/flesh_heap.png',
+            'guide/mechanics/characters/stack_ursa.png'
+}
+def guideOutput = layout.buildDirectory.dir('generated/guideImages')
+def prepareGuideImages = tasks.register('prepareGuideImages') {
+    inputs.files(guideImages).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(guideOutput)
+    doLast {
+        def root = guideOutput.get().asFile
+        project.delete(root)
+        guideImages.visit { entry ->
+            if (entry.directory) return
+            def path = entry.relativePath.pathString
+            def target = new File(root, path)
+            target.parentFile.mkdirs()
+            def image = javax.imageio.ImageIO.read(entry.file)
+            int limit = path.startsWith('frescos/') ? (image.width < image.height ? 320 : 768) :
+                    path.startsWith('maps/') ? 768 : path.startsWith('guide/icon/') ? 96 : 512
+            if (image.width > limit) {
+                int height = Math.max(1, (int) Math.round(image.height * (double) limit / image.width))
+                def scaled = new java.awt.image.BufferedImage(limit, height, image.colorModel.hasAlpha() ?
+                        java.awt.image.BufferedImage.TYPE_INT_ARGB : java.awt.image.BufferedImage.TYPE_INT_RGB)
+                def graphics = scaled.createGraphics()
+                try {
+                    graphics.drawImage(image.getScaledInstance(limit, height, java.awt.Image.SCALE_AREA_AVERAGING), 0, 0, null)
+                } finally {
+                    graphics.dispose()
+                }
+                javax.imageio.ImageIO.write(scaled, 'png', target)
+            }
+            if (!target.exists() || target.length() >= entry.file.length()) {
+                java.nio.file.Files.copy(entry.file.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+}
+sourceSets.main.resources.exclude("${guideGui}/frescos/*.png", "${guideGui}/maps/*.png", "${guideGui}/guide/**/*.png")
+
 tasks.named('processResources', ProcessResources).configure {
+    // A previous build variant can leave retired screenshots in the copy destination.
+    doFirst {
+        project.delete(new File(destinationDir, "${guideGui}/guide"))
+    }
+    from(prepareGuideImages) { into guideGui }
     exclude '**/maniacrev-stats.properties'
     var replaceProperties = [
             minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,

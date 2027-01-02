@@ -169,7 +169,7 @@ public class CustomHud implements IGuiOverlay {
 
         int hudY = screenHeight - HUD_HEIGHT - 4 - (chatOpen ? CHAT_HUD_OFFSET : 0);
 
-        renderDock(gui, screenWidth / 2, hudY, player);
+        renderDock(gui, screenWidth / 2, hudY, player, false);
         renderDodgeWindow(gui, player, partialTick, screenWidth / 2, screenHeight / 2);
         org.example.maniacrevolution.engineer.client.EngineerClient.resourceHud(gui, screenWidth - 5, screenHeight - 5 - (chatOpen ? CHAT_HUD_OFFSET : 0));
         int timedEffectsHeight = renderTimedEffects(gui, partialTick, screenWidth,
@@ -356,7 +356,18 @@ public class CustomHud implements IGuiOverlay {
         }
     }
 
-    private void renderDock(GuiGraphics gui, int centerX, int y, LocalPlayer player) {
+    public void renderGuidePreview(GuiGraphics gui, int centerX, int y, int width) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) return;
+        float scale = Math.min(1f, width / 400f);
+        gui.pose().pushPose();
+        gui.pose().translate(centerX, y, 0);
+        gui.pose().scale(scale, scale, 1f);
+        renderDock(gui, 0, 0, player, true);
+        gui.pose().popPose();
+    }
+
+    private void renderDock(GuiGraphics gui, int centerX, int y, LocalPlayer player, boolean preview) {
         List<ClientPlayerData.ClientPerkData> perks = ClientPlayerData.getSelectedPerks();
         int activeIndex = ClientPlayerData.getActivePerkIndex();
         String activateKey = ModKeybinds.ACTIVATE_PERK.getTranslatedKeyMessage().getString();
@@ -387,7 +398,7 @@ public class CustomHud implements IGuiOverlay {
 
         for (int i = 0; i < perkLimit; i++) {
             String keyName = i == activeIndex ? activateKey : switchKey;
-            if (i == activeIndex) {
+            if (!preview && i == activeIndex) {
                 activePerkCenterX = currentX + PERK_ICON_SIZE / 2;
                 activePerkCenterY = effectsY + PERK_ICON_SIZE / 2;
             }

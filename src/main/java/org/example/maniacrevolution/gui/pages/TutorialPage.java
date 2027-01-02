@@ -6,7 +6,12 @@ import net.minecraft.resources.ResourceLocation;
 import org.example.maniacrevolution.gui.GuideScreen;
 import org.example.maniacrevolution.gui.GuideTheme;
 import org.example.maniacrevolution.downed.DownedData;
-import org.example.maniacrevolution.hack.HackConfig;
+import org.example.maniacrevolution.ModItems;
+import org.example.maniacrevolution.client.QTEState;
+import org.example.maniacrevolution.hack.client.ClientHackData;
+import org.example.maniacrevolution.hud.ComputerHackHud;
+import org.example.maniacrevolution.keybind.ModKeybinds;
+import org.example.maniacrevolution.settings.ClientGameSettings;
 import org.example.maniacrevolution.hud.CustomHud;
 import org.example.maniacrevolution.stamina.Stamina;
 
@@ -293,11 +298,9 @@ public class TutorialPage extends GuidePage {
             var s = new ArrayList<Section>();
             s.add(new TextSection(t("guide.maniacrev.tutorial.hud.overview")));
             s.add(new SpacerSection(5));
-            s.add(new ImageSection("guide/before_start_game/custom_hud.png", 450, 150));
+            s.add(new HudPreviewSection());
             s.add(new SpacerSection(5));
             s.add(new TextSection(t("guide.maniacrev.tutorial.hud.elements")));
-            s.add(new SpacerSection(5));
-            s.add(new ImageSection("guide/before_start_game/full_custom_hud.png", 450, 150));
             s.add(new SpacerSection(10));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.hud.mana_title")));
             s.add(new TextSection(t("guide.maniacrev.tutorial.hud.mana_desc")));
@@ -329,12 +332,10 @@ public class TutorialPage extends GuidePage {
 
         private static List<Section> buildBeforeStart() {
             var s = new ArrayList<Section>();
-            s.add(new HeaderSection(t("guide.maniacrev.tutorial.before.map_title")));
-            s.add(new ImageSection("guide/before_start_game/pick_map.png", 450, 400));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.before.map_desc")));
-            s.add(new SpacerSection(10));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.before.items_title")));
-            s.add(new ImageSection("guide/before_start_game/items_for_game.png", 200, 150));
+            s.add(new TextSection(t("guide.maniacrev.tutorial.before.lobby")));
+            s.add(new SpacerSection(6));
+            s.add(new PreparationItemsSection());
             s.add(new TextSection(t("guide.maniacrev.tutorial.before.items_desc")));
             s.add(new TextSection(t("guide.maniacrev.tutorial.before.slot_perks", 1)));
             s.add(new TextSection(t("guide.maniacrev.tutorial.before.slot_class", 2)));
@@ -342,29 +343,19 @@ public class TutorialPage extends GuidePage {
             s.add(new TextSection(t("guide.maniacrev.tutorial.before.ready_requirement")));
             s.add(new SpacerSection(10));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.before.perks_title")));
-            s.add(new ImageSection("guide/before_start_game/perks.png", 450, 300));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.before.perks_desc")));
+            s.add(new LinkSection(t("guide.maniacrev.tutorial.before.perks_link"), PageType.PERKS));
+            s.add(new TextSection(t("guide.maniacrev.tutorial.before.perks_desc", ClientGameSettings.getPerkLimit())));
             s.add(new SpacerSection(10));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.before.character_title")));
-            s.add(new ImageSection("guide/before_start_game/pick_hero.png", 450, 450));
+            s.add(new LinkSection(t("guide.maniacrev.tutorial.before.pick_hero_link"), PageType.CHARACTERS));
             s.add(new TextSection(t("guide.maniacrev.tutorial.before.character_desc")));
             s.add(new SpacerSection(10));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.before.ready_title")));
             s.add(new TextSection(t("guide.maniacrev.tutorial.before.ready_desc")));
-            s.add(new ImageSection("guide/before_start_game/start_game.png", 450, 50));
-            s.add(new SpacerSection(14));
-            s.add(new HeaderSection(t("guide.maniacrev.tutorial.before.spawns_title")));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.before.mansion")));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.before.survivors")));
-            s.add(new ImageSection("guide/start_game/start_survivors_mansion.png", 500, 300));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.before.maniacs")));
-            s.add(new ImageSection("guide/start_game/start_maniac_mansion.png", 500, 300));
             s.add(new SpacerSection(10));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.before.pizzeria")));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.before.survivors")));
-            s.add(new ImageSection("guide/start_game/start_survivors_freddy.png", 500, 300));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.before.maniacs")));
-            s.add(new ImageSection("guide/start_game/start_maniac_freddy.png", 500, 300));
+            s.add(new HeaderSection(t("guide.maniacrev.tutorial.before.map_title")));
+            s.add(new TextSection(t("guide.maniacrev.tutorial.before.map_desc")));
+            s.add(new LinkSection(t("guide.maniacrev.tutorial.before.maps_link"), PageType.MAPS));
             return s;
         }
 
@@ -372,27 +363,27 @@ public class TutorialPage extends GuidePage {
 
         private static List<Section> buildComputers() {
             var s = new ArrayList<Section>();
-            s.add(new ImageSection("guide/maps/computers_watch.png", 550, 300));
+            s.add(new ImageSection("guide/maps/computers_watch.png", 300, 246));
             s.add(new SpacerSection(6));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.computers.start_title")));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.computers.start_desc", HackConfig.HACKER_RADIUS)));
+            s.add(new TextSection(t("guide.maniacrev.tutorial.computers.start_desc", ClientGameSettings.getHackerRadius())));
             s.add(new SpacerSection(8));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.computers.help_title")));
-            s.add(new ImageSection("guide/maps/active_computer.png", 450, 250));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.computers.help_desc", HackConfig.SUPPORT_RADIUS)));
+            s.add(new ImageSection("guide/maps/active_computer.png", 420, 247));
+            s.add(new TextSection(t("guide.maniacrev.tutorial.computers.help_desc", ClientGameSettings.getSupportRadius())));
             s.add(new SpacerSection(8));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.computers.qte_title")));
             s.add(new TextSection(t("guide.maniacrev.tutorial.computers.qte_desc",
-                    HackConfig.QTE_INTERVAL_MIN_SECONDS, HackConfig.QTE_INTERVAL_MAX_SECONDS)));
-            s.add(new ImageSection("guide/mechanics/qte.png", 200, 200));
+                    ClientGameSettings.getQteIntervalMin(), ClientGameSettings.getQteIntervalMax())));
+            s.add(new QteExampleSection());
             s.add(new SpacerSection(4));
             s.add(new TextSection(t("guide.maniacrev.tutorial.computers.qte_success")));
             s.add(new TextSection(t("guide.maniacrev.tutorial.computers.qte_critical")));
             s.add(new SpacerSection(8));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.computers.progress_title")));
-            s.add(new ImageSection("guide/in_game/count_computers.png", 200, 80));
+            s.add(new HackProgressSection());
             s.add(new TextSection(t("guide.maniacrev.tutorial.computers.progress_desc",
-                    HackConfig.COMPUTERS_NEEDED_FOR_WIN)));
+                    ClientHackData.getGoal())));
             s.add(new SpacerSection(8));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.computers.glow_title")));
             s.add(new TextSection(t("guide.maniacrev.tutorial.computers.glow_desc")));
@@ -400,8 +391,8 @@ public class TutorialPage extends GuidePage {
             s.add(new SpacerSection(8));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.computers.end_title")));
             s.add(new TextSection(t("guide.maniacrev.tutorial.computers.end_desc",
-                    HackConfig.COMPUTERS_NEEDED_FOR_WIN)));
-            s.add(new ImageSection("guide/maps/safe_with_weapon.png", 450, 300));
+                    ClientHackData.getGoal())));
+            s.add(new ImageSection("guide/maps/safe_with_weapon.png", 340, 265));
             return s;
         }
 
@@ -409,7 +400,7 @@ public class TutorialPage extends GuidePage {
 
         private static List<Section> buildDowned() {
             var s = new ArrayList<Section>();
-            s.add(new ImageSection("guide/mechanics/downed.png", 400, 250));
+            s.add(new ImageSection("guide/mechanics/downed.png", 360, 248));
             s.add(new SpacerSection(8));
             s.add(new TextSection(t("guide.maniacrev.tutorial.downed.overview")));
             s.add(new SpacerSection(8));
@@ -433,15 +424,21 @@ public class TutorialPage extends GuidePage {
             var s = new ArrayList<Section>();
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.maps.mansion_title")));
             s.add(new TextSection(t("guide.maniacrev.tutorial.maps.secret_doors")));
-            s.add(new ImageSection("guide/mechanics/close_door.png", 450, 200));
-            s.add(new ImageSection("guide/mechanics/open_door.png",  450, 200));
+            s.add(new ImageSection("guide/mechanics/close_door.png", 250, 246));
+            s.add(new ImageSection("guide/mechanics/open_door.png", 250, 227));
             s.add(new SpacerSection(5));
             s.add(new TextSection(t("guide.maniacrev.tutorial.maps.secret_hatches")));
-            s.add(new ImageSection("guide/mechanics/close_hatch.png", 450, 200));
-            s.add(new ImageSection("guide/mechanics/open_hatch.png",  450, 200));
+            s.add(new ImageSection("guide/mechanics/close_hatch.png", 280, 229));
+            s.add(new ImageSection("guide/mechanics/open_hatch.png", 280, 227));
             s.add(new SpacerSection(10));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.maps.pizzeria_title")));
-            s.add(new ImageSection("guide/mechanics/ventilation.png", 450, 200));
+            s.add(new TextSection(t("guide.maniacrev.map.pizzeria.detail.3")));
+            s.add(new ImageSection("guide/mechanics/ventilation.png", 360, 253));
+            s.add(new SpacerSection(10));
+            s.add(new HeaderSection(t("guide.maniacrev.map.fort.name")));
+            s.add(new TextSection(t("guide.maniacrev.map.fort.description")));
+            s.add(new TextSection(t("guide.maniacrev.map.fort.detail.1")));
+            s.add(new LinkSection(t("guide.maniacrev.tutorial.before.maps_link"), PageType.MAPS));
             return s;
         }
 
@@ -453,7 +450,9 @@ public class TutorialPage extends GuidePage {
             s.add(new SpacerSection(8));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.perks.mechanics_title")));
             s.add(new TextSection(t("guide.maniacrev.tutorial.perks.passive")));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.perks.active")));
+            s.add(new TextSection(t("guide.maniacrev.tutorial.perks.active",
+                    ModKeybinds.ACTIVATE_PERK.getTranslatedKeyMessage().getString(),
+                    ModKeybinds.SWITCH_PERK.getTranslatedKeyMessage().getString())));
             s.add(new TextSection(t("guide.maniacrev.tutorial.perks.hybrid")));
             s.add(new SpacerSection(10));
             s.add(new HeaderSection(t("guide.maniacrev.tutorial.perks.teams_title")));
@@ -482,7 +481,7 @@ public class TutorialPage extends GuidePage {
             s.add(new SpacerSection(10));
             s.add(new TextSection(t("guide.maniacrev.tutorial.end.community")));
             s.add(new SpacerSection(10));
-            s.add(new TextSection(t("guide.maniacrev.tutorial.end.reopen")));
+            s.add(new TextSection(t("guide.maniacrev.tutorial.end.reopen", ModKeybinds.OPEN_GUIDE.getTranslatedKeyMessage().getString())));
             return s;
         }
     }
@@ -585,6 +584,45 @@ public class TutorialPage extends GuidePage {
         }
     }
 
+    private static class HudPreviewSection extends Section {
+        @Override int getHeight(int width) { return 64; }
+
+        @Override void render(GuiGraphics gui, int x, int y, int width, int mx, int my) {
+            CustomHud.INSTANCE.renderGuidePreview(gui, x + width / 2, y, width);
+        }
+    }
+
+    private static class QteExampleSection extends Section {
+        @Override int getHeight(int width) { return QTEState.GUIDE_HEIGHT; }
+
+        @Override void render(GuiGraphics gui, int x, int y, int width, int mx, int my) {
+            QTEState.renderGuideExample(gui, x + width / 2, y);
+        }
+    }
+
+    private static class HackProgressSection extends Section {
+        @Override int getHeight(int width) { return ComputerHackHud.HEIGHT + 6; }
+
+        @Override void render(GuiGraphics gui, int x, int y, int width, int mx, int my) {
+            ComputerHackHud.render(gui, x + (width - ComputerHackHud.WIDTH) / 2, y);
+        }
+    }
+
+    private static class PreparationItemsSection extends Section {
+        @Override int getHeight(int width) { return 28; }
+
+        @Override void render(GuiGraphics gui, int x, int y, int width, int mx, int my) {
+            int center = x + width / 2;
+            var player = net.minecraft.client.Minecraft.getInstance().player;
+            boolean maniac = player != null && player.getTeam() != null
+                    && "maniac".equalsIgnoreCase(player.getTeam().getName());
+            var selection = maniac ? ModItems.MANIAC_SELECTION : ModItems.SURVIVOR_SELECTION;
+            gui.renderItem(ModItems.PERK_TOKEN.get().getDefaultInstance(), center - 32, y);
+            gui.renderItem(selection.get().getDefaultInstance(), center - 8, y);
+            gui.renderItem(ModItems.READY_ITEM.get().getDefaultInstance(), center + 16, y);
+        }
+    }
+
     private static class ImageSection extends Section {
         final String path;
         final int displayW, displayH;
@@ -593,15 +631,13 @@ public class TutorialPage extends GuidePage {
             this.path = path; this.displayW = w; this.displayH = h;
         }
 
-        @Override int getHeight(int maxWidth) { return displayH + 6; }
+        @Override int getHeight(int maxWidth) { return displayH * Math.min(displayW, maxWidth) / displayW + 6; }
 
         @Override
         void render(GuiGraphics gui, int x, int y, int maxWidth, int mx, int my) {
             ResourceLocation tex = new ResourceLocation("maniacrev", "textures/gui/" + path);
             int w = Math.min(displayW, maxWidth);
-            int h = (displayW > maxWidth)
-                    ? (int)(displayH * ((float) maxWidth / displayW))
-                    : displayH;
+            int h = getHeight(maxWidth) - 6;
             int imgX = x + (maxWidth - w) / 2;
 
             try {
